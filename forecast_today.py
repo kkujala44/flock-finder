@@ -167,6 +167,15 @@ def area_fullday(hr):
 MORNING_END_H = 10        # hunt-day window runs from sunrise at Barrie to 10:00
 
 
+def rain_from_midnight(times, precip, end_h):
+    """Rain or snow from 00:00 to end_h on each date (mm), indexed by date; blank unless every hour is there.
+    An hourly amount stamped t fell in the hour before t, so these are the stamps 01:00 .. end_h."""
+    t = pd.DatetimeIndex(pd.to_datetime(times)); k = (t.hour >= 1) & (t.hour <= end_h)
+    s = pd.Series(np.asarray(precip, dtype=float)[k], index=t[k].normalize()).groupby(level=0).sum(min_count=end_h)
+    s.index.name = "date"
+    return s
+
+
 def barrie_sunrise():
     """Sunrise at Barrie for every date in the forecast range (local time), indexed by date."""
     j = fetch_json(FORECAST_URL, {"latitude": BARRIE[0], "longitude": BARRIE[1], "daily": "sunrise",
@@ -227,6 +236,7 @@ def barrie_morning():
     except Exception as e:
         print(f"  Sunrise unavailable, rain counted 06:00-10:00: {e}")
         rain = rise = None
+    score_rain = rain_from_midnight(h.index, h.precipitation, MORNING_END_H)      # the hunt score's rain penalty
     h = h[(h.index.hour >= 6) & (h.index.hour <= 10)].dropna()
     r = np.deg2rad(h.wind_direction_10m)
     h = h.assign(u=-h.wind_speed_10m * np.sin(r), v=-h.wind_speed_10m * np.cos(r))
@@ -236,7 +246,8 @@ def barrie_morning():
                         "hunt_wind_kmh": np.hypot(g.u.mean(), g.v.mean()) * 3.6,
                         "hunt_precip": g.precipitation.sum()})
     out = out[g.size() >= 4]
-    if rain is not None:                     # rain or snow penalty: sunrise -> 10:00 only
+    out["score_precip"] = score_rain.reindex(out.index).values
+    if rain is not None:                     # sunrise -> 10:00: the held-up rule's dry-morning check
         out["hunt_precip"] = rain.reindex(out.index).values
         out["sunrise"] = rise.reindex(out.index).values
     return out
@@ -248,7 +259,8 @@ def barrie_morning():
 # 0-2  flying: night before + hunt day, each Good 1, Fair 0.5, Poor 0
 # +1   cold front flag on
 # +1   hunt-morning ground wind (6-10 am) from W, NW or N at 10-30 km/h, only when Front strength is above 3
-# -1   2 mm or more of rain or snow at Barrie from sunrise to 10 am
+# -1   2 mm or more of rain or snow at Barrie from midnight to 10 am on the hunt day (the night-before flying rating
+#      also counts rain only from midnight; rain the evening before never costs points)
 # -1   strong hunt-morning ground wind from a bad direction: S, SE or E at 30 km/h or more (light or calm wind never costs points)
 # Total rounded and clipped to 0-10.
 FLY_POINTS = {"Good": 2.0, "Fair": 1.0, "Poor": 0.0}   # per window (night before, hunt day)
@@ -275,16 +287,17 @@ def _day_label(ts):
     return pd.Timestamp(ts).strftime("%a %b %#d" if os.name == "nt" else "%a %b %-d")
 
 
-def held_up_pass(dates, front, full_pr, gale, gale_txt, fly_night, fly_day, morning_pr, rule=None, place="Simcoe"):
+def held_up_pass(dates, front, full_pr, gale, gale_txt, fly_night, fly_day, morning_pr, rule=None, place="Simcoe", night_pr=None):
     """Blocked day: Front strength >= front_min but bad weather at Simcoe (full-day rain or snow >= rain_full_day_mm,
     06:00 -> 06:00; a head/crosswind gale in the hunt morning; or a Poor night-before window). Its backlog
     (share x 0.6 x front, faded by days waited) lands on the first clear day (Fair/Good hunt-morning flying, a dry
-    hunt morning, no gale) within max_days. A run of blocked days is one backlog: only the largest lands, once."""
+    hunt morning, no gale) within max_days. fly_night and night_pr here cover the whole night, 18:00 -> 06:00. A run of blocked days is one backlog: only the largest lands, once."""
     R = rule or held_rule()
     n = len(dates)
     held, why = [False] * n, [""] * n
     carry, cfrom = [0.0] * n, [None] * n
     pending = []
+    nx = lambda j, k: pd.Timestamp(dates[j]) + pd.Timedelta(days=k)
     for j in range(n):
         dry = pd.isna(morning_pr[j]) or morning_pr[j] < R["dry_morning_mm"]
         clear = fly_day[j] in ("Fair", "Good") and dry and not gale[j]
@@ -301,9 +314,11 @@ def held_up_pass(dates, front, full_pr, gale, gale_txt, fly_night, fly_day, morn
         fs = front[j]
         if pd.notna(fs) and fs >= R["front_min"]:
             parts = []
-            if pd.notna(full_pr[j]) and full_pr[j] >= R["rain_full_day_mm"]: parts.append(f"rain {full_pr[j]:.0f} mm")
+            if pd.notna(full_pr[j]) and full_pr[j] >= R["rain_full_day_mm"]: parts.append(f"rain {full_pr[j]:.0f} mm, {_day_label(dates[j])} 6 am–{_day_label(nx(j, 1))} 6 am")
             if gale[j]: parts.append(gale_txt[j] or "gale")
-            if fly_night[j] == "Poor": parts.append("Poor night before")
+            if fly_night[j] == "Poor":
+                wet = night_pr is not None and pd.notna(night_pr[j]) and night_pr[j] >= POOR_PRECIP_MM
+                parts.append("Poor night before" + (f" (rain {night_pr[j]:.0f} mm, {_day_label(nx(j, -1))} 6 pm–{_day_label(dates[j])} 6 am)" if wet else ""))
             if parts:
                 held[j], why[j] = True, f"{place}: " + ", ".join(parts)
                 pending.append(j)
@@ -383,7 +398,7 @@ def hunt_score(p, normal, level, lv, fly_night, fly_day, front, wind_from, wind_
         if cp in SCORE_BAD_FROM and wind_kmh >= SCORE_BAD_KMH:
             total -= 1; why.append(f"strong morning wind from {cp} {wind_kmh:.0f} km/h −1")
     if pd.notna(precip) and precip >= SCORE_WET_MM:
-        total -= 1; why.append(f"{precip:.1f} mm rain or snow, sunrise–10 am −1")
+        total -= 1; why.append(f"{precip:.1f} mm rain or snow, {_day_label(date)} 12:01–10 am −1")
     score = float(int(np.clip(np.floor(total + 0.5), 0, 10)))
     if pd.notna(setup):
         ceil_ = min(10.0, float(setup) + HUNT_CEILING_OVER_FRONT)
@@ -527,6 +542,11 @@ def run_forecast(start=None):
             print(f"  Sunrise window unavailable, using 06:00-18:00: {e}")
             ad = area_day(hr)
         out["simcoe_fullday_precip"] = area_fullday(hr).reindex(dates).values
+        # the held-up rule keeps the whole night's rain (18:00 -> 06:00); the rating and score count it from midnight only
+        ah = an.reindex(dates)
+        out["simcoe_held_fly_night"] = [flying_conditions(t, p) for t, p in zip(ah.tailwind_925, ah.precip_night)]
+        out["simcoe_held_night_precip"] = ah.precip_night.values
+        an["precip_night"] = rain_from_midnight(hr.time, hr.precipitation, 6).reindex(an.index).values
         for tag, a in (("night", an), ("day", ad)):
             a = a.reindex(dates)
             out[f"simcoe_fly_{tag}"] = [flying_conditions(t, p) for t, p in zip(a.tailwind_925, a.precip_night)]
@@ -623,17 +643,17 @@ def run_forecast(start=None):
         g = lambda c: out[c] if c in out else pd.Series(np.nan, index=out.index)
         rows = list(zip(out.simcoe_probability, nm, out.simcoe_level, mk, g("simcoe_fly_night"), g("simcoe_fly_day"),
                         g("simcoe_front_flag"), g("simcoe_hunt_wind_from"), g("simcoe_hunt_wind_kmh"), g("simcoe_hunt_precip"),
-                        out.date, out.simcoe_setup_strength, g("simcoe_fly_day_wind_speed"), g("simcoe_fly_day_wind_to"), g("simcoe_flying")))
+                        out.date, out.simcoe_setup_strength, g("simcoe_fly_day_wind_speed"), g("simcoe_fly_day_wind_to"), g("simcoe_score_precip")))
         n = len(rows)
         gale = [is_gale(r[12] * 3.6 if pd.notna(r[12]) else np.nan, r[13]) for r in rows]
         # Held-up birds from local Simcoe weather (rule and settings: held_up_pass / output/held_up_rule.json)
         gtxt = [f"gale from {compass8(r[13] + 180)} {r[12] * 3.6:.0f} km/h" if gale[i] else "" for i, r in enumerate(rows)]
         held, held_why, carry, carry_from = held_up_pass(
             [r[10] for r in rows], [r[11] for r in rows], list(g("simcoe_fullday_precip")), gale, gtxt,
-            [r[4] for r in rows], [r[5] for r in rows], [r[9] for r in rows])
-        sc = [hunt_score(p, n_, l, lvs.get(k, {}) if isinstance(k, str) else {}, fn, fd, bool(fr) if pd.notna(fr) else False, wf, wk, pr,
+            list(g("simcoe_held_fly_night")), [r[5] for r in rows], [r[9] for r in rows], night_pr=list(g("simcoe_held_night_precip")))
+        sc = [hunt_score(p, n_, l, lvs.get(k, {}) if isinstance(k, str) else {}, fn, fd, bool(fr) if pd.notna(fr) else False, wf, wk, spr,
                          pd.Timestamp(dt), su, dw * 3.6 if pd.notna(dw) else np.nan, dto, carry[i], carry_from[i])
-              for i, (p, n_, l, k, fn, fd, fr, wf, wk, pr, dt, su, dw, dto, _) in enumerate(rows)]
+              for i, (p, n_, l, k, fn, fd, fr, wf, wk, _, dt, su, dw, dto, spr) in enumerate(rows)]
         # raw inputs for the page's per-spot hunt score (it recomputes the same rule in the browser)
         out["simcoe_hs_pp"] = [0.6 * float(su) if pd.notna(su) and is_late_season(pd.Timestamp(dt))
                                else push_points(p, n_, l, lvs.get(k, {}) if isinstance(k, str) else {})

@@ -190,7 +190,8 @@ def hs_of(r):
             "fn": txt(r.get("simcoe_fly_night")), "fd": txt(r.get("simcoe_fly_day")),
             "front": str(r.get("simcoe_front_flag", False)) == "True",
             "wf": num(r.get("simcoe_hunt_wind_from", np.nan), 4), "wk": num(r.get("simcoe_hunt_wind_kmh", np.nan), 4),
-            "pr": num(r.get("simcoe_hunt_precip", np.nan), 4), "dws": num(r.get("simcoe_fly_day_wind_speed", np.nan), 4),
+            "pr": num(r.get("simcoe_score_precip", np.nan), 4), "mpr": num(r.get("simcoe_hunt_precip", np.nan), 4),
+            "fnh": txt(r.get("simcoe_held_fly_night")), "nrain": num(r.get("simcoe_held_night_precip", np.nan), 2), "dws": num(r.get("simcoe_fly_day_wind_speed", np.nan), 4),
             "dwt": num(r.get("simcoe_fly_day_wind_to", np.nan), 4), "setup": num(r.get("simcoe_setup_strength", np.nan), 0),
             "level": txt(r.get("simcoe_level")), "full": num(r.get("simcoe_fullday_precip", np.nan), 2)}
 
@@ -340,7 +341,7 @@ def build_data():
             **{k: v for k, v in fly_part(r, txt(r.get("simcoe_fly_worse_of")) or "night").items() if k != "flying"},
             "hunt_temp": num(r.get("simcoe_hunt_temp", np.nan), 1), "hunt_wind_from": num(r.get("simcoe_hunt_wind_from", np.nan), 0),
             "hunt_wind_kmh": num(r.get("simcoe_hunt_wind_kmh", np.nan), 0),
-            "hunt_precip": num(r.get("simcoe_hunt_precip", np.nan), 1), "sunrise": txt(r.get("simcoe_sunrise")),
+            "hunt_precip": num(r.get("simcoe_score_precip", np.nan), 1), "sunrise": txt(r.get("simcoe_sunrise")),
             # raw inputs so the page can recompute the hunt score for a saved spot (same rule as forecast_today.hunt_score)
             "hs": hs_of(r),
             "wx": day_wx(r),
@@ -1489,7 +1490,7 @@ __SUPABASE__
         <div class="strip ftiles" id="strip"></div>
         <div class="flystrip" id="flystrip" aria-hidden="true"></div>
       </div>
-      <details class="defs fold"><summary class="small">How to read the day tiles</summary><div class="small striplab" id="striplab">Each tile is one Simcoe hunt day: the big number in the ring is the hunt score (red 0–3, amber 4–6, green 7–10), with the radar push chance under it when it's 1% or more. The coloured band on top is the push level (grey Low, yellow Watch, red Likely); late-season days (under the Late season bar) use front strength instead (grey 0–3, amber 4–6, green 7–10). The arrow shows the morning wind at Barrie (or your spot), pointing where the wind blows to; the cloud means 1 mm or more of rain or snow that day, the crossed drop means dry. Gold tiles are 9/10 or better. Thin strip underneath: flying conditions (light = Poor, mid = Fair, dark = Good).</div></details>
+      <details class="defs fold"><summary class="small">How to read the day tiles</summary><div class="small striplab" id="striplab">Each tile is one Simcoe hunt day: the big number in the ring is the hunt score (red 0–3, amber 4–6, green 7–10), with the radar push chance under it when it's 1% or more. The coloured band on top is the push level (grey Low, yellow Watch, red Likely); late-season days (under the Late season bar) use front strength instead (grey 0–3, amber 4–6, green 7–10). The arrow shows the morning wind at Barrie (or your spot), pointing where the wind blows to; the cloud means 1 mm or more of rain or snow from 6 am that day to 6 am the next, the crossed drop means dry. Gold tiles are 9/10 or better. Thin strip underneath: flying conditions (light = Poor, mid = Fair, dark = Good).</div></details>
     </div>
   </section>
   <section class="card hcard shcard fhero whycard" aria-live="polite">
@@ -1806,14 +1807,14 @@ const lvText = (name, lv) => `${name}: Likely at ${lv.likely == null ? "(never; 
   Math.round(lv.likely * 100) + "% chance or more"}; Watch at ${lv.watch_multiple}× the normal chance for the date or more, ` +
   `and at least ${Math.round(lv.watch_min * 100)}%.`;
 $("defs").textContent = `Flying conditions for a hunt day are rated twice, for the night before it (6 pm to 6 am) and the hunt morning (sunrise to 10 am), ` +
-  `from the wind about 750 m up and rain or snow averaged over the shaded area; the badge, strip and Home show the worse of the two: ` +
+  `from the wind about 750 m up and rain or snow averaged over the shaded area (for the night before, only rain or snow from 12:01 am counts); the badge, strip and Home show the worse of the two: ` +
   `Good with a tailwind toward the south-southeast of 3 m/s or more and no rain or snow (under 0.2 mm); ` +
   `Poor with a headwind of 3 m/s or more or 2 mm or more of rain or snow; Fair otherwise. ` +
   `Push chance: the chance a regional push starts. ${lvText("October", LV.combined)} ${lvText("November-December", LV.nov_dec)} ` +
   `Hunt score (rule of thumb, not yet tested against hunts): up to 6 points from the push chance (Low 0–2 up to the Watch line, ` +
   `Watch 3–5 up to the Likely cut-off, or 3–6 up to three times the Watch line when there is no Likely, Likely 6); flying for each of the night before and the hunt day ` +
   `(Good +2, Fair +1, Poor −1, so −2 to +4); +1 for the cold front flag; +1 for a hunt-morning ground wind from W, NW or N at 10–30 km/h when Front strength is above 3; ` +
-  `−1 for 2 mm or more of rain or snow at Barrie from sunrise to 10 am; −1 for a strong hunt-morning ground wind (30 km/h or more) from S, SE or E, while light or calm wind costs nothing; rounded and kept within 0–10, and never more than Front strength + 2 (so a 10 needs Front 8+, and the full gold 10/10 needs Front 9+); if the hunt-morning wind about 750 m up (sunrise to 10 am) is over 50 km/h from S, SE, SW, E or W (head- or crosswind), the score is capped at 3/10 (gale: birds unlikely to fly well); N, NW and NE gales are tailwinds and aren't capped, nor is a W gale that gives birds at least an 11 km/h tailwind. Held-up birds: a day with Front 6+ but Poor flying (tagged held up) carries half its front points (front × 0.3) to the next day with Fair or Good flying, within 3 days. ` +
+  `−1 for 2 mm or more of rain or snow at Barrie from 12:01 am to 10 am on the hunt day, and rain or snow before or after that never costs points; −1 for a strong hunt-morning ground wind (30 km/h or more) from S, SE or E, while light or calm wind costs nothing; rounded and kept within 0–10, and never more than Front strength + 2 (so a 10 needs Front 8+, and the full gold 10/10 needs Front 9+); if the hunt-morning wind about 750 m up (sunrise to 10 am) is over 50 km/h from S, SE, SW, E or W (head- or crosswind), the score is capped at 3/10 (gale: birds unlikely to fly well); N, NW and NE gales are tailwinds and aren't capped, nor is a W gale that gives birds at least an 11 km/h tailwind. Held-up birds: a day with Front 6+ but Poor flying (tagged held up) carries half its front points (front × 0.3) to the next day with Fair or Good flying, within 3 days. ` +
   `From ${DATA.late_label || "Dec 8"} on (late season), the hunt score uses weather only, with no calendar or push chance: front/10 × 6, plus the same flying, cold front and morning-wind points; and Front strength becomes the headline number, coloured grey 0–3, amber 4–6, green 7–10, with the radar push chance shown smaller. ` +
   `Front strength: how much the weather looks like past push setups, ignoring the calendar — a weather-only model (pressure fall, ` +
   `cold drop, NW wind, days since the last front, cold front flag) fitted on all Oct–Dec radar pushes 1996–2025; 6/10 means more push-like than about 60% of fall days. ` +
@@ -2841,7 +2842,7 @@ const DRV_ICON = {
   hunt: ic('<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>'),
   flying: ic('<path d="M3 13l7-1 5-7h2l-2 7 5 1-1 2-5-1-3 5h-2l1-5-7 1z"/>'),
 };
-const WIN_NIGHT = "overnight 6 pm–6 am", WIN_MORN = "sunrise–10 am";
+const rainNight = (s) => `${md(s)} 12:01–6 am`, rainMorn = (s) => `${md(s)} sunrise–10 am`, rainScore = (s) => `${md(s)} 12:01–10 am`;   // every rain amount names its day and hours
 function flyReason(d, win) {
   const at = win ? `, ${win}` : "";
   const from = d.wind_to != null ? compass((d.wind_to + 180) % 360) : null;
@@ -2888,7 +2889,7 @@ function huntShort(d) {
   if (d.held_carry > 0 && d.held_from) extra.push(`held-up birds from ${d.held_from}`);
   if (d.cold_front) extra.push("a cold front behind it");
   if (/morning wind from \w+ \d+ km\/h \+1/.test(why)) extra.push("a good morning wind");
-  if (/rain or snow, sunrise–10 am −1/.test(why)) extra.push("a wet morning");
+  if (/rain or snow, [^·]*12:01–10 am −1/.test(why)) extra.push("a wet morning");
   if (/strong morning wind/.test(why)) extra.push("a strong wind from a bad direction");
   const cap = f != null && d.hunt_score >= Math.min(10, f + 2) && f + 2 < 10 ? ` Front ${f} limits the score to ${f + 2}.` : "";
   return parts.join(" ") + (extra.length ? `, plus ${extra.join(", ")}` : "") + "." + cap;
@@ -2914,7 +2915,7 @@ const windArrow = (toDeg) => toDeg == null ? "" :
   `<path d="M11 2 L17 12 H13 V20 H9 V12 H5 Z" fill="currentColor"/></svg></span>`;
 const huntMorning = (d) => d.hunt_wind_kmh == null ? "–" :
   `wind from ${compass(d.hunt_wind_from)}, ${d.hunt_wind_kmh} km/h, ${(() => { const r = Math.round(d.hunt_temp); return (r < 0 ? "−" : "") + Math.abs(r); })()} °C` +
-  (d.hunt_precip != null ? `, ${d.hunt_precip.toFixed(1)} mm rain or snow, sunrise–10 am` : "");
+  (d.hunt_precip != null ? `, ${d.hunt_precip.toFixed(1)} mm rain or snow, ${rainScore(d.date)}` : "");
 // short phrases for the one-line summary (Sudbury phrases use Sudbury's own wind, never Simcoe's)
 const WIND_WORD = { N: "north", NE: "northeast", E: "east", SE: "southeast", S: "south", SW: "southwest", W: "west" };
 function drvPhrase(g, d, cls) {
@@ -2993,11 +2994,11 @@ function whyHtml(d) {
   const fn = d.fly_night || d, fd = d.fly_day || {};
   const flyCls = (f) => f === "Good" ? "help" : f === "Poor" ? "hurt" : "neutral";
   rows.push(drvRow(DRV_ICON.flying, `Flying conditions, ${flyNight(d.date)}`,
-    `${md(addDays(d.date, -1))} 6 pm → ${md(d.date)} 6 am, about 750 m up over the shaded area; not part of the push model`,
-    windArrow(fn.wind_to) + esc(flyReason(fn, WIN_NIGHT)), flyCls(fn.flying), "vstack"));
+    `${md(addDays(d.date, -1))} 6 pm → ${md(d.date)} 6 am, about 750 m up over the shaded area; rain counts from 12:01 am; not part of the push model`,
+    windArrow(fn.wind_to) + esc(flyReason(fn, rainNight(d.date))), flyCls(fn.flying), "vstack"));
   rows.push(drvRow(DRV_ICON.flying, `Flying on ${wkdLong(d.date)} morning${d.spot_name ? ` at ${d.spot_name}` : ""}`,
     `${md(d.date)} sunrise${d.sunrise ? ` (${d.sunrise})` : ""} → 10 am, about 750 m up ${d.spot_name ? `at ${d.spot_name}` : "over the shaded area"}; not part of the push model`,
-    windArrow(fd.wind_to) + esc(flyReason(fd, WIN_MORN)), flyCls(fd.flying), "vstack"));
+    windArrow(fd.wind_to) + esc(flyReason(fd, rainMorn(d.date))), flyCls(fd.flying), "vstack"));
   rows.push(drvRow(DRV_ICON.hunt, `Hunt morning at ${d.spot_name || "Barrie"}, ground, 6–10 am`, md(d.date), windArrow(d.hunt_wind_from == null ? null : (d.hunt_wind_from + 180) % 360) + esc(huntMorning(d)), "none", "vstack"));
   return rows.join("");
 }
@@ -3338,8 +3339,8 @@ const TILE_RAIN = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" s
 const TILE_DRY = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/><path d="M4 4l16 16"/></svg>';
 function tileWx(d) {
   const p = d.fullday_precip; if (p == null) return "";
-  return p >= 1 ? `<span title="${p.toFixed(1)} mm of rain or snow forecast at Barrie, 6 am to 6 am">${TILE_RAIN}</span>`
-                : `<span title="Dry: under 1 mm of rain or snow forecast at Barrie, 6 am to 6 am (${p.toFixed(1)} mm)">${TILE_DRY}</span>`;
+  return p >= 1 ? `<span title="${p.toFixed(1)} mm of rain or snow, ${md(d.date)} 6 am–${md(addDays(d.date, 1))} 6 am, shaded-area average">${TILE_RAIN}</span>`
+                : `<span title="Dry: ${p.toFixed(1)} mm of rain or snow, ${md(d.date)} 6 am–${md(addDays(d.date, 1))} 6 am, shaded-area average">${TILE_DRY}</span>`;
 }
 function tileWind(d) {
   const from = d.hunt_wind_from != null ? d.hunt_wind_from : (d.wx || {}).simcoe_wind_from, kmh = d.hunt_wind_from != null ? d.hunt_wind_kmh : (d.wx || {}).simcoe_wind_kmh;
@@ -3416,7 +3417,7 @@ function scoreOne(x, date, carry, from) {
     if (["W", "NW", "N"].includes(cp) && x.wk >= SR.wind_kmh[0] && x.wk <= SR.wind_kmh[1] && !(nn(x.setup) && x.setup <= SR.low_front)) { total += 1; why.push(`morning wind from ${cp} ${Math.round(x.wk)} km/h +1`); }
     if (SR.bad_from.includes(cp) && x.wk >= SR.bad_kmh) { total -= 1; why.push(`strong morning wind from ${cp} ${Math.round(x.wk)} km/h −1`); }
   }
-  if (nn(x.pr) && x.pr >= SR.wet_mm) { total -= 1; why.push(`${x.pr.toFixed(1)} mm rain or snow, sunrise–10 am −1`); }
+  if (nn(x.pr) && x.pr >= SR.wet_mm) { total -= 1; why.push(`${x.pr.toFixed(1)} mm rain or snow, ${dayLabel(date)} 12:01–10 am −1`); }
   let score = Math.min(10, Math.max(0, pyRound(total)));
   if (nn(x.setup)) { const c = Math.min(10, x.setup + SR.ceiling); score = Math.min(score, c); why.push(`Front ${x.setup} limits the score to ${c}`); }
   const dk = nn(x.dws) ? x.dws * 3.6 : null;
@@ -3434,7 +3435,7 @@ function computeScores(ov) {
   const place = (ov && ov.place) || "Simcoe";
   let pending = [];
   for (let j = 0; j < n; j++) {
-    const x = X[j], dry = !nn(x.pr) || x.pr < HR.dry_morning_mm;
+    const x = X[j], dry = !nn(x.mpr) || x.mpr < HR.dry_morning_mm;
     const clear = (x.fd === "Fair" || x.fd === "Good") && dry && !gale[j];
     pending = pending.filter((i) => j - i <= HR.max_days);
     if (clear && pending.length) {
@@ -3448,9 +3449,9 @@ function computeScores(ov) {
     }
     if (nn(x.setup) && x.setup >= HR.front_min) {
       const parts = [];
-      if (nn(x.full) && x.full >= HR.rain_full_day_mm) parts.push(`rain ${Math.round(x.full)} mm`);
+      if (nn(x.full) && x.full >= HR.rain_full_day_mm) parts.push(`rain ${Math.round(x.full)} mm, ${dayLabel(D[j].date)} 6 am–${dayLabel(addDays(D[j].date, 1))} 6 am`);
       if (gale[j]) parts.push(`gale from ${c8(x.dwt + 180)} ${Math.round(x.dws * 3.6)} km/h`);
-      if (x.fn === "Poor") parts.push("Poor night before");
+      if (x.fnh === "Poor") parts.push("Poor night before" + (nn(x.nrain) && x.nrain >= SR.poor_mm ? ` (rain ${Math.round(x.nrain)} mm, ${dayLabel(addDays(D[j].date, -1))} 6 pm–${dayLabel(D[j].date)} 6 am)` : ""));
       if (parts.length) { held[j] = true; hwhy[j] = `${place}: ${parts.join(", ")}`; pending.push(j); }
     }
   }
@@ -3485,7 +3486,10 @@ function spotOverrides(wx) {
     const t0 = Date.parse(`${d.date}T06:00`), t1 = t0 + 24 * 3600e3;
     let full = 0, fn_ = 0;
     H.time.forEach((t, k) => { const tt = Date.parse(t); if (tt > t0 && tt <= t1 && nn(H.precipitation[k])) { full += H.precipitation[k]; fn_++; } });
-    const o = { sunrise: sr.slice(11, 16), pr, fdpr: pr, full: fn_ >= 20 ? full : null };
+    // hunt-score rain penalty: midnight -> 10:00 (stamps 01:00 .. 10:00, each covering the hour before it)
+    let sp = 0, sn = 0;
+    for (const k of ks) { const hr = +H.time[k].slice(11, 13); if (hr >= 1 && hr <= SR.morning_end_h && nn(H.precipitation[k])) { sp += H.precipitation[k]; sn++; } }
+    const o = { sunrise: sr.slice(11, 16), pr: sn >= SR.morning_end_h ? sp : null, mpr: pr, fdpr: pr, full: fn_ >= 20 ? full : null };
     if (n >= 2) { o.tail = tw / n; o.dwt = (Math.atan2(ue / n, vn / n) / rad + 360) % 360; o.dws = Math.hypot(ue / n, vn / n); }
     o.fd = rateFly(o.tail, pr);
     if (m >= 4) { o.wk = Math.hypot(u / m, v / m) * 3.6; o.wf = (Math.atan2(-u / m, -v / m) / rad + 360) % 360; o.temp = ts / m; }
