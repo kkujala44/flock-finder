@@ -19,6 +19,8 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
+    env:
+      TZ: America/Toronto        # so build times and archive run times are Toronto time, not UTC
     steps:
       - name: Check Toronto time
         id: when
