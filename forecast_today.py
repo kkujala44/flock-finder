@@ -225,6 +225,7 @@ FLY_POOR_PENALTY = 1.0                                   # subtracted for each P
 GALE_KMH, GALE_CAP = 50, 3                               # hunt-day wind 750 m up over 50 km/h caps the score at 3/10 ...
 HUNT_CEILING_OVER_FRONT = 2                               # hunt score can be at most Front strength + 2
 GALE_CAP_FROM = ("S", "SE", "SW", "E", "W")               # ... only when it blows from these (head- or crosswind); N/NW/NE gales are tailwinds
+GALE_TAIL_OK = ("W",)                                     # ... and these are let off when they give birds a GOOD_TAILWIND or more toward SSE
 # Held-up birds (local Simcoe weather). Settings come from output/held_up_rule.json, tuned by held_up_tune.py
 # from 1996-2025 radar; these defaults are used only if that file is missing.
 HELD_RULE_JSON = os.path.join(OUT_DIR, "held_up_rule.json")
@@ -314,10 +315,14 @@ def compass8(deg):
 
 
 def is_gale(day_wind_kmh, day_wind_to):
-    """Head- or crosswind gale on the hunt day (750 m up, sunrise-10 am): over GALE_KMH from S, SE, SW, E or W."""
+    """Head- or crosswind gale on the hunt day (750 m up, sunrise-10 am): over GALE_KMH from S, SE, SW, E or W.
+    A W gale doesn't count when its tailwind toward SSE is GOOD_TAILWIND (3 m/s, 11 km/h) or more."""
     if pd.isna(day_wind_kmh) or day_wind_kmh <= GALE_KMH or pd.isna(day_wind_to):
         return False
-    return compass8(day_wind_to + 180) in GALE_CAP_FROM
+    cp = compass8(day_wind_to + 180)
+    if cp in GALE_TAIL_OK and day_wind_kmh / 3.6 * np.cos(np.deg2rad(day_wind_to - 157.5)) >= GOOD_TAILWIND:
+        return False
+    return cp in GALE_CAP_FROM
 
 
 def hunt_score(p, normal, level, lv, fly_night, fly_day, front, wind_from, wind_kmh, precip, date=None, setup=np.nan,

@@ -391,7 +391,7 @@ def build_data():
         "history": push_history(), "north_normals": north_normals(),
         "days": days, "recent": recent, "season": season, "count_guide": COUNT_GUIDE, "shoot_minutes": SHOOT_MINUTES, "far_days": FAR_DAYS, "species_rules": SPECIES_RULES, "score_rules": {
             "fly_points": FT.FLY_POINTS, "poor_penalty": FT.FLY_POOR_PENALTY, "gale_kmh": FT.GALE_KMH, "gale_cap": FT.GALE_CAP,
-            "gale_from": list(FT.GALE_CAP_FROM), "held": FT.held_rule(),
+            "gale_from": list(FT.GALE_CAP_FROM), "gale_tail_ok": list(FT.GALE_TAIL_OK), "held": FT.held_rule(),
             "ceiling": FT.HUNT_CEILING_OVER_FRONT, "wind_kmh": list(FT.SCORE_WIND_KMH), "bad_from": list(FT.SCORE_BAD_FROM), "bad_kmh": FT.SCORE_BAD_KMH, "low_front": FT.SCORE_LOW_FRONT,
             "wet_mm": FT.SCORE_WET_MM, "good_tail": FT.GOOD_TAILWIND, "poor_head": FT.POOR_HEADWIND, "dry_mm": FT.DRY_MM,
             "poor_mm": FT.POOR_PRECIP_MM, "late_note": FT.LATE_SCORE_NOTE, "morning_end_h": FT.MORNING_END_H}, "late_start": list(LATE_SEASON_START), "late_label": LATE_SEASON_LABEL, "shift": shift, "geo": load_geo(), "wind": wind_grid(),
@@ -1808,7 +1808,7 @@ $("defs").textContent = `Flying conditions for a hunt day are rated twice, for t
   `Hunt score (rule of thumb, not yet tested against hunts): up to 6 points from the push chance (Low 0–2 up to the Watch line, ` +
   `Watch 3–5 up to the Likely cut-off, or 3–6 up to three times the Watch line when there is no Likely, Likely 6); flying for each of the night before and the hunt day ` +
   `(Good +2, Fair +1, Poor −1, so −2 to +4); +1 for the cold front flag; +1 for a hunt-morning ground wind from W, NW or N at 10–30 km/h when Front strength is above 3; ` +
-  `−1 for 2 mm or more of rain or snow at Barrie from sunrise to 10 am; −1 for a strong hunt-morning ground wind (30 km/h or more) from S, SE or E, while light or calm wind costs nothing; rounded and kept within 0–10, and never more than Front strength + 2 (so a 10 needs Front 8+, and the full gold 10/10 needs Front 9+); if the hunt-morning wind about 750 m up (sunrise to 10 am) is over 50 km/h from S, SE, SW, E or W (head- or crosswind), the score is capped at 3/10 (gale: birds unlikely to fly well); N, NW and NE gales are tailwinds and aren't capped. Held-up birds: a day with Front 6+ but Poor flying (tagged held up) carries half its front points (front × 0.3) to the next day with Fair or Good flying, within 3 days. ` +
+  `−1 for 2 mm or more of rain or snow at Barrie from sunrise to 10 am; −1 for a strong hunt-morning ground wind (30 km/h or more) from S, SE or E, while light or calm wind costs nothing; rounded and kept within 0–10, and never more than Front strength + 2 (so a 10 needs Front 8+, and the full gold 10/10 needs Front 9+); if the hunt-morning wind about 750 m up (sunrise to 10 am) is over 50 km/h from S, SE, SW, E or W (head- or crosswind), the score is capped at 3/10 (gale: birds unlikely to fly well); N, NW and NE gales are tailwinds and aren't capped, nor is a W gale that gives birds at least an 11 km/h tailwind. Held-up birds: a day with Front 6+ but Poor flying (tagged held up) carries half its front points (front × 0.3) to the next day with Fair or Good flying, within 3 days. ` +
   `From ${DATA.late_label || "Dec 8"} on (late season), the hunt score uses weather only, with no calendar or push chance: front/10 × 6, plus the same flying, cold front and morning-wind points; and Front strength becomes the headline number, coloured grey 0–3, amber 4–6, green 7–10, with the radar push chance shown smaller. ` +
   `Front strength: how much the weather looks like past push setups, ignoring the calendar — a weather-only model (pressure fall, ` +
   `cold drop, NW wind, days since the last front, cold front flag) fitted on all Oct–Dec radar pushes 1996–2025; 6/10 means more push-like than about 60% of fall days. ` +
@@ -3384,7 +3384,12 @@ function rateFly(tw, pr) {
   return "Fair";
 }
 const worseFly = (n, d) => [n, d].filter(Boolean).reduce((a, b) => (a && FLY_ORD[b] >= FLY_ORD[a] ? a : b), "");
-const isGale = (kmh, to) => nn(kmh) && nn(to) && kmh > SR.gale_kmh && SR.gale_from.includes(c8(to + 180));
+const isGale = (kmh, to) => {   // same rule as forecast_today.is_gale
+  if (!(nn(kmh) && nn(to) && kmh > SR.gale_kmh)) return false;
+  const cp = c8(to + 180);
+  if (SR.gale_tail_ok.includes(cp) && kmh / 3.6 * Math.cos((to - 157.5) * Math.PI / 180) >= SR.good_tail) return false;
+  return SR.gale_from.includes(cp);
+};
 const pyRound = (v) => Math.floor(v + 0.5);
 const dayLabel = (s) => { const t = new Date(s + "T12:00:00"); return `${t.toLocaleDateString("en-US", { weekday: "short" })} ${MON0[t.getMonth()]} ${t.getDate()}`; };
 function scoreOne(x, date, carry, from) {
