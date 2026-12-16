@@ -1386,6 +1386,9 @@ PAGE = r"""<!DOCTYPE html>
   .acctbody .msg { font-size:13px; color:#5d655f; margin:0; } .acctbody .msg.bad { color:#b3261e; } .acctbody .msg.good { color:#2f6b3a; }
   .acctbody .linkbtn { background:none; border:0; padding:0; color:#2F4A3A; text-decoration:underline; cursor:pointer; font:inherit; font-size:13px; }
   .acctbody .stat { background:#F7F5F0; border-radius:10px; padding:9px 12px; font-size:13px; }
+  .cloudnote { margin:10px 0 0; background:#EEF5FB; border-radius:12px; padding:10px 14px; font-size:13.5px; color:#1f3b52; display:flex; flex-direction:column; gap:8px; }
+  .cloudnote p { margin:0; } .cloudnote .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .cloudnote.done { background:#E6F2E3; color:#2f6b3a; }
   .cloudstat { font-size:12.5px; color:#5d655f; } .cloudstat.wait { color:#97500f; } .cloudstat.err { color:#b3261e; }
   @media (max-width:760px) {
     .acctbtn { order:2; padding:6px 11px; font-size:13px; } .acctbtn .alab { display:none; }
@@ -1581,12 +1584,13 @@ __SUPABASE__
   <section class="card full lgcard" id="huntlog">
     <div class="lghead">
       <h2>Hunt log</h2>
-      <p class="lgsubt">What you saw and took, next to what the forecast said. Saved in this browser.</p>
+      <p class="lgsubt">What you saw and took, next to what the forecast said. <span id="lgwhere">Saved in this browser.</span></p>
       <div class="lgstats" id="lgstats" aria-label="This season"></div>
     </div>
     <div class="lgbody">
 
     <div class="lgbar"><button class="act accent" type="button" id="newentry">+ New log entry</button><span class="warn" id="storewarn"></span><span class="cloudstat" id="cloudstat"></span></div>
+    <div class="cloudnote" id="cloudnote" hidden></div>
     <div class="bkbar" id="bkbar" role="status" aria-live="polite"></div>
     <form id="logform" class="hl lgform" style="display:none">
       <div class="lgkind"><fieldset class="seg kindseg" id="kindseg"><legend>Entry type</legend>
@@ -4592,12 +4596,36 @@ function renderAcctBtn() {
   b.setAttribute("aria-label", cloudOn() ? `Account: signed in as ${CLOUD.email}` : "Sign in");
 }
 function renderCloudStatus() {
-  renderAcctBtn();
+  renderAcctBtn(); renderCloudNote();
+  if ($("lgwhere")) $("lgwhere").textContent = cloudOn() ? "Saved to your account and this device." : "Saved in this browser.";
   const el = $("cloudstat"); if (!el) return;
   if (!SB) { el.textContent = ""; return; }
   if (!cloudOn()) { el.className = "cloudstat"; el.textContent = "Saved in this browser only. Sign in to keep your log in your account."; return; }
   const st = cloudState(); el.className = "cloudstat " + st.cls; el.textContent = st.text;
   if (acctView === "account" && !$("acctwrap").hidden) renderAcct();
+}
+// Hunt log note while signed in: an empty account explained, and this browser's entries that aren't in the account yet.
+let cloudNoteDone = "";
+function renderCloudNote() {
+  const el = $("cloudnote"); if (!el) return;
+  if (!cloudOn()) { el.hidden = true; cloudNoteDone = ""; return; }
+  const parts = [];
+  let known = !!CLOUD.pulled; try { known = known || !!localStorage.getItem(cKey("log")); } catch (e) {}
+  if (known && !load().length && !loadSpots().length)
+    parts.push(`<p><b>Your account has no entries yet.</b> Entries logged in another browser or in the desktop copy stay there until you sign in on that copy and upload them.</p>`);
+  const n = deviceNew(), k = n.log.length + n.spots.length;
+  if (k) parts.push(`<div class="row"><span>This browser has ${plural(k, "entry").replace("entrys", "entries")} that ${k === 1 ? "isn't" : "aren't"} in your account yet: ` +
+    `${plural(n.hunts, "hunt")}, ${plural(n.scouts, "scout")} and ${plural(n.spots.length, "spot")}.</span>` +
+    `<button type="button" class="act accent" id="cloudupload">Upload</button></div>`);
+  else if (cloudNoteDone) parts.push(`<p>${esc(cloudNoteDone)}</p>`);
+  el.hidden = !parts.length; el.classList.toggle("done", !k && !!cloudNoteDone && parts.length === 1);
+  el.innerHTML = parts.join("");
+  const b = $("cloudupload");
+  if (b) b.onclick = () => {
+    const r = uploadDevice();
+    cloudNoteDone = `Added ${plural(r.hunts, "hunt")}, ${plural(r.scouts, "scout")} and ${plural(r.spots.length, "spot")} to your account. This browser's own copy is kept.`;
+    renderCloudNote(); cloudFlush();
+  };
 }
 function acctSay(text, cls) { acctMsg = { text, cls: cls || "" }; const m = $("acctmsg"); if (m) { m.textContent = text; m.className = "msg " + (cls || ""); } }
 function openAcct(view) { acctView = view || (cloudOn() ? "account" : "signin"); acctMsg = { text: "", cls: "" }; $("acctwrap").hidden = false; renderAcct(); const f = $("acctbox").querySelector("input,button.act"); if (f) f.focus(); }
@@ -4808,7 +4836,7 @@ function renderBackup(done) {
   const btn = (id, t, cls) => `<button class="act ${cls || "ghost"}" type="button" id="${id}">${t}</button>`;
   el.className = "bkbar";
   if (!n && !ns) {
-    el.innerHTML = ICO + `<span class="bkmsg"><b>Your log is empty in this browser.</b> If you have a backup (hunt_log_backup.csv, spots_backup.json or an export), restore it here.</span>` +
+    el.innerHTML = ICO + `<span class="bkmsg"><b>${cloudOn() ? "Your account's log is empty." : "Your log is empty in this browser."}</b> If you have a backup (hunt_log_backup.csv, spots_backup.json or an export), restore it here.</span>` +
       `<span class="bkbtns">${btn("bk_restore", "Restore from a backup", "accent")}</span>`;
     $("bk_restore").addEventListener("click", () => $("importfile").click());
     return;
@@ -4818,7 +4846,7 @@ function renderBackup(done) {
   const due = days == null || days > BACKUP_REMIND_DAYS;
   let msg = `<b>Last backup: ${when}</b>${days != null && days > 0 ? ` (${days} day${days === 1 ? "" : "s"} ago)` : days === 0 ? " (today)" : ""}. `;
   if (done) { msg = `<b>Backed up ${when}.</b> Two files went to your download folder: hunt_log_backup.csv (entries with species, and spots) and spots_backup.json. Keep a copy somewhere safe, such as OneDrive.`; el.classList.add("fresh"); }
-  else if (bkJustSaved) { msg += `Saved in this browser. Back up now so a browser reset can't lose it.`; el.classList.add("due"); }
+  else if (bkJustSaved) { msg += `${cloudOn() ? "Saved to your account." : "Saved in this browser."} Back up now so a browser reset can't lose it.`; el.classList.add("due"); }
   else if (due) { msg += last ? `It's been over a week; a quick backup keeps your log safe.` : `Your log hasn't been backed up yet.`; el.classList.add("due"); }
   else msg += `${n} entr${n === 1 ? "y" : "ies"} and ${ns} spot${ns === 1 ? "" : "s"} in this browser.`;
   el.innerHTML = ICO + `<span class="bkmsg">${msg}</span><span class="bkbtns">${btn("bk_now", "Back up now", due || bkJustSaved ? "accent" : "ghost")}</span>`;
