@@ -25,6 +25,9 @@
 # The published page
 !/site/
 
+# Database setup for Supabase (pasted into its SQL editor; no keys)
+!/supabase/
+
 # Model files and small outputs the build reads; the forecast archive it appends to; the wind grid fallback
 !/output/
 /output/*

@@ -1,0 +1,6 @@
+{
+  "url": "https://zvpacbozgbvjtcmnstjx.supabase.co",
+  "publishable_key": "sb_publishable_DGRawjYgYCBFgolzkHkTCw_5aAB1DKQ",
+  "site_url": "https://flock-finder.netlify.app/",
+  "_note": "Publishable key only: safe in the page because row-level security protects the data. Never put the service_role or secret key here."
+}

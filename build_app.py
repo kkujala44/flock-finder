@@ -1367,13 +1367,40 @@ PAGE = r"""<!DOCTYPE html>
     .hhtable tr { display:block; padding:10px 0; border-bottom:1px solid #ece8de; } .hhtable tr:nth-child(even) td { background:none; }
     .hhtable td { display:block; border:0; padding:2px 0; } .hhtable td:last-child { padding-top:6px; }
   }
+
+  /* Account (Supabase sign-in) */
+  .acctbtn { font:inherit; font-weight:600; font-size:14px; display:inline-flex; align-items:center; gap:7px; padding:7px 14px; border-radius:999px;
+             border:1px solid rgba(247,245,240,.35); background:transparent; color:var(--offwhite); cursor:pointer; white-space:nowrap; }
+  .acctbtn:hover { background:rgba(247,245,240,.1); } .acctbtn:focus-visible { outline:2px solid var(--offwhite); outline-offset:2px; }
+  .acctbtn .adot { width:8px; height:8px; border-radius:50%; background:#9aa39c; flex:none; }
+  .acctbtn .adot.ok { background:#7fd08a; } .acctbtn .adot.wait { background:#E8A05A; } .acctbtn .adot.err { background:#e5675a; }
+  .tabs { margin-left:auto; }
+  .acctwrap { position:fixed; inset:0; background:rgba(20,30,24,.45); z-index:3000; display:flex; align-items:flex-start; justify-content:center; padding:70px 14px 14px; overflow:auto; }
+  .acctwrap[hidden] { display:none; }
+  .acctbox { background:#fff; border-radius:16px; width:100%; max-width:400px; box-shadow:0 12px 40px rgba(0,0,0,.25); overflow:hidden; }
+  .acctbox .shbar { margin:0; }
+  .acctbody { padding:16px 18px 18px; display:flex; flex-direction:column; gap:12px; font-size:14px; }
+  .acctbody label { display:flex; flex-direction:column; gap:4px; font-size:13px; font-weight:600; color:#2F4A3A; }
+  .acctbody input { font:inherit; font-size:16px; padding:9px 11px; border:1px solid #d8d4c9; border-radius:10px; }
+  .acctbody .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .acctbody .msg { font-size:13px; color:#5d655f; margin:0; } .acctbody .msg.bad { color:#b3261e; } .acctbody .msg.good { color:#2f6b3a; }
+  .acctbody .linkbtn { background:none; border:0; padding:0; color:#2F4A3A; text-decoration:underline; cursor:pointer; font:inherit; font-size:13px; }
+  .acctbody .stat { background:#F7F5F0; border-radius:10px; padding:9px 12px; font-size:13px; }
+  .cloudstat { font-size:12.5px; color:#5d655f; } .cloudstat.wait { color:#97500f; } .cloudstat.err { color:#b3261e; }
+  @media (max-width:760px) {
+    .acctbtn { order:2; padding:6px 11px; font-size:13px; } .acctbtn .alab { display:none; }
+    .tabs { order:3; margin-left:0; }
+  }
 </style>
+__SUPABASE__
 </head>
 <body>
 <header class="topbar">
   <div class="brand">__LOGO_FULL__<span class="tagline">Waterfowl forecast<br>Simcoe County</span></div>
   <nav class="tabs" role="tablist" aria-label="Sections" id="tabbar"></nav>
+  <button type="button" class="acctbtn" id="acctbtn" hidden aria-haspopup="dialog"></button>
 </header>
+<div class="acctwrap" id="acctwrap" hidden><div class="acctbox" role="dialog" aria-modal="true" aria-labelledby="accttitle" id="acctbox"></div></div>
 <main>
 <div class="infoline"><span>Dates are Simcoe hunt days: one day before the US radars see the push.</span><span id="issued"></span></div>
 <div class="tabpanel" data-tab="home" role="tabpanel" id="panel-home" aria-labelledby="tab-home">
@@ -1559,7 +1586,7 @@ PAGE = r"""<!DOCTYPE html>
     </div>
     <div class="lgbody">
 
-    <div class="lgbar"><button class="act accent" type="button" id="newentry">+ New log entry</button><span class="warn" id="storewarn"></span></div>
+    <div class="lgbar"><button class="act accent" type="button" id="newentry">+ New log entry</button><span class="warn" id="storewarn"></span><span class="cloudstat" id="cloudstat"></span></div>
     <div class="bkbar" id="bkbar" role="status" aria-live="polite"></div>
     <form id="logform" class="hl lgform" style="display:none">
       <div class="lgkind"><fieldset class="seg kindseg" id="kindseg"><legend>Entry type</legend>
@@ -3531,6 +3558,21 @@ function renderPins() {
 // ---------- hunt log ----------
 const STORE_KEY2 = "waterfowl_hunt_log_v2";
 const SPOTS_KEY = "waterfowl_spots_v1";
+// Online accounts: signed out, entries and spots live under the two keys above ("this device"). Signed in, they
+// live in a per-account copy (waterfowl_cloud_<user id>_log / _spots) that mirrors Supabase, plus a queue of
+// changes still to send, so the page opens and saves with no signal. The device copy is never deleted.
+var SB = (typeof SB_CFG !== "undefined" && SB_CFG && window.supabase && window.supabase.createClient) ? SB_CFG : null;
+var SB_AUTH_KEY = "ff-auth";
+var CLOUD = { uid: null, email: "", client: null, busy: false, pulled: 0, err: "" };
+(function () {          // who is signed in, read straight from the saved session so the first render uses the right copy
+  if (!SB) return;
+  try { const s = JSON.parse(localStorage.getItem(SB_AUTH_KEY) || "null"); const u = s && (s.user || (s.currentSession && s.currentSession.user));
+        if (u && u.id) { CLOUD.uid = u.id; CLOUD.email = u.email || ""; } } catch (e) {}
+})();
+function cloudOn() { return !!(SB && CLOUD.uid); }
+function cKey(k) { return `waterfowl_cloud_${CLOUD.uid}_${k}`; }
+const logKey = () => cloudOn() ? cKey("log") : STORE_KEY2;
+const spotsKey = () => cloudOn() ? cKey("spots") : SPOTS_KEY;
 // Spots map: Esri World Imagery (satellite), with Esri's place-name labels always on as a faint overlay.
 const TILE_URL = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 const TILE_ATTR = 'Tiles &copy; <a href="https://www.esri.com/">Esri</a> &mdash; Source: Esri, Maxar, Earthstar Geographics, ' +
@@ -3673,7 +3715,8 @@ let memoryLog = null, memorySpots = null, editId = null, entryWx = null, wxToken
 
 function load() {
   try {
-    let log = JSON.parse(localStorage.getItem(STORE_KEY2) || "null");
+    let log = JSON.parse(localStorage.getItem(logKey()) || "null");
+    if (!log && cloudOn()) log = [];
     if (!log) {                       // one-time move of entries from the first log format
       const old = JSON.parse(localStorage.getItem(STORE_KEY) || "[]");
       log = old.map((r) => ({ ...lookup(r.date), id: r.id, date: r.date,
@@ -3681,7 +3724,7 @@ function load() {
               .filter(Boolean).join("; ") }));
     }
     const norm = log.map(normEntry);
-    if (JSON.stringify(norm) !== JSON.stringify(log) || !localStorage.getItem(STORE_KEY2)) localStorage.setItem(STORE_KEY2, JSON.stringify(norm));
+    if (JSON.stringify(norm) !== JSON.stringify(log) || !localStorage.getItem(logKey())) localStorage.setItem(logKey(), JSON.stringify(norm));
     return norm;
   } catch (e) {
     $("storewarn").textContent = "This browser blocks saving for local files; entries last until the page is closed. Export to keep them.";
@@ -3689,14 +3732,18 @@ function load() {
   }
 }
 function save(log) {
-  try { localStorage.setItem(STORE_KEY2, JSON.stringify(log)); } catch (e) { memoryLog = log; }
+  const prev = cloudOn() ? cloudRead("log") : null;
+  try { localStorage.setItem(logKey(), JSON.stringify(log)); } catch (e) { memoryLog = log; }
+  if (prev) cloudEnqueue(cloudDiff(prev, log, entTable));
   if (typeof bkChanged === "function") bkChanged();
 }
 function loadSpots() {
-  try { return JSON.parse(localStorage.getItem(SPOTS_KEY) || "[]"); } catch (e) { return memorySpots || []; }
+  try { return JSON.parse(localStorage.getItem(spotsKey()) || "[]"); } catch (e) { return memorySpots || []; }
 }
 function saveSpots(s) {
-  try { localStorage.setItem(SPOTS_KEY, JSON.stringify(s)); } catch (e) { memorySpots = s; }
+  const prev = cloudOn() ? cloudRead("spots") : null;
+  try { localStorage.setItem(spotsKey(), JSON.stringify(s)); } catch (e) { memorySpots = s; }
+  if (prev) cloudEnqueue(cloudDiff(prev, s, () => "spots"));
   if (typeof onSpotsChanged === "function") setTimeout(onSpotsChanged, 0);
   if (typeof bkChanged === "function") bkChanged();
 }
@@ -4395,6 +4442,281 @@ function renderHuntHistory() {
       : `<p class="hhempty">No hunts or scouts logged${hhF.season || hhF.place ? " in this view" : " yet"}.</p>`}</div>`;
   [["hh_season", "season"], ["hh_place", "place"], ["hh_birds", "birds"]].forEach(([id, k]) =>
     $(id).addEventListener("change", (e) => { hhF[k] = e.target.value; renderHuntHistory(); }));
+}
+
+// ---- Online accounts and sync (Supabase) ----
+// Tables hunts, scouts and spots (supabase/schema.sql): one row per entry or spot, keyed by the id the page already
+// uses (local_id), with the entry exactly as stored here in data. Row-level security limits every row to its owner.
+const entTable = (r) => isScout(r) ? "scouts" : "hunts";
+function cloudRead(k) { try { return JSON.parse(localStorage.getItem(cKey(k)) || "[]"); } catch (e) { return []; } }
+function cloudQueue() { return cloudOn() ? cloudRead("queue") : []; }
+function cloudSetQueue(q) { try { localStorage.setItem(cKey("queue"), JSON.stringify(q)); } catch (e) {} renderCloudStatus(); }
+// Changes between two versions of the log or spots list: upserts for new or edited items, deletes for removed ones.
+// An entry switched between Hunt and Scout moves table: deleted from the old one, upserted into the new one.
+function cloudDiff(prev, next, tableOf) {
+  const pm = new Map(prev.map((r) => [String(r.id), r])), nm = new Map(next.map((r) => [String(r.id), r])), ops = [];
+  next.forEach((r) => {
+    const id = String(r.id), p = pm.get(id);
+    if (p && tableOf(p) !== tableOf(r)) ops.push({ t: tableOf(p), op: "del", id });
+    if (!p || JSON.stringify(p) !== JSON.stringify(r)) ops.push({ t: tableOf(r), op: "up", id, data: r });
+  });
+  prev.forEach((p) => { if (!nm.has(String(p.id))) ops.push({ t: tableOf(p), op: "del", id: String(p.id) }); });
+  return ops;
+}
+function cloudEnqueue(ops) {
+  if (!ops.length || !cloudOn()) return;
+  const q = cloudQueue().filter((o) => !ops.some((n) => n.t === o.t && n.id === o.id));   // the latest change to an item replaces older ones
+  cloudSetQueue(q.concat(ops)); cloudFlushSoon();
+}
+let cloudTimer = null;
+function cloudFlushSoon() { clearTimeout(cloudTimer); cloudTimer = setTimeout(cloudFlush, 400); }
+function cloudRow(t, d) {
+  const row = { user_id: CLOUD.uid, local_id: String(d.id), data: d };
+  if (t === "spots") row.name = d.name || null;
+  else { row.date = /^\d{4}-\d{2}-\d{2}$/.test(d.date || "") ? d.date : null; try { row.spot = spotName(d); } catch (e) { row.spot = d.spot_name || null; } }
+  return row;
+}
+// Sends the queue: upserts in batches per table (matched on user_id + local_id, so nothing is ever duplicated), then deletes.
+async function cloudFlush() {
+  if (!cloudOn() || !CLOUD.client || CLOUD.busy || !navigator.onLine) { renderCloudStatus(); return; }
+  const q = cloudQueue(); if (!q.length) { renderCloudStatus(); return; }
+  CLOUD.busy = true; renderCloudStatus();
+  const uid = CLOUD.uid, sent = [];
+  try {
+    for (const t of ["spots", "hunts", "scouts"]) {
+      const ups = q.filter((o) => o.t === t && o.op === "up");
+      for (let i = 0; i < ups.length; i += 200) {
+        const part = ups.slice(i, i + 200);
+        const { error } = await CLOUD.client.from(t).upsert(part.map((o) => cloudRow(t, o.data)), { onConflict: "user_id,local_id" });
+        if (error) throw error; sent.push(...part);
+      }
+      const dels = q.filter((o) => o.t === t && o.op === "del");
+      for (let i = 0; i < dels.length; i += 200) {
+        const part = dels.slice(i, i + 200);
+        const { error } = await CLOUD.client.from(t).delete().in("local_id", part.map((o) => o.id));
+        if (error) throw error; sent.push(...part);
+      }
+    }
+    CLOUD.err = "";
+  } catch (e) { CLOUD.err = (e && e.message) || String(e); }
+  finally {
+    CLOUD.busy = false;
+    if (CLOUD.uid === uid) {          // drop what was sent; anything changed meanwhile stays queued
+      const done = new Set(sent.map((o) => JSON.stringify(o)));
+      cloudSetQueue(cloudQueue().filter((o) => !done.has(JSON.stringify(o))));
+      if (!CLOUD.err && cloudQueue().length) cloudFlushSoon();
+    }
+    renderCloudStatus();
+  }
+}
+// Reads the account's entries and spots, keeping any changes still waiting to be sent on top.
+async function cloudPull() {
+  if (!cloudOn() || !CLOUD.client || !navigator.onLine) { renderCloudStatus(); return false; }
+  const uid = CLOUD.uid;
+  const getAll = async (t) => {
+    let all = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await CLOUD.client.from(t).select("local_id,data").order("local_id").range(from, from + 999);
+      if (error) throw error; all = all.concat(data || []); if (!data || data.length < 1000) break;
+    }
+    return all;
+  };
+  try {
+    await cloudFlush();
+    const [h, sc, sp] = await Promise.all([getAll("hunts"), getAll("scouts"), getAll("spots")]);
+    if (CLOUD.uid !== uid) return false;
+    const q = cloudQueue().slice().sort((a, b) => (a.op === "del" ? 0 : 1) - (b.op === "del" ? 0 : 1));
+    const merge = (rows, tabs) => {
+      const m = new Map(rows.map((r) => [String(r.local_id), r.data]));
+      q.filter((o) => tabs.includes(o.t)).forEach((o) => o.op === "del" ? m.delete(o.id) : m.set(o.id, o.data));
+      return [...m.values()];
+    };
+    localStorage.setItem(cKey("log"), JSON.stringify(merge(h.concat(sc), ["hunts", "scouts"]).map(normEntry)));
+    localStorage.setItem(cKey("spots"), JSON.stringify(merge(sp, ["spots"])));
+    CLOUD.pulled = Date.now(); CLOUD.err = "";
+    refreshAllViews();
+    return true;
+  } catch (e) { CLOUD.err = (e && e.message) || String(e); renderCloudStatus(); return false; }
+}
+function refreshAllViews() {
+  const safe = (f) => { try { f(); } catch (e) { console.error(e); } };
+  [() => onSpotsChanged(), () => renderSpots(), () => drawSpots(), () => renderLog(), () => renderBackup(), () => renderLastHunt(),
+   () => renderSeasonBox(), () => renderDexTeaser(), () => renderNineDay()].forEach(safe);
+  if (!$("panel-hist").hidden) safe(() => renderHuntHistory());
+  if (!$("panel-dex").hidden) safe(() => renderDex(false));
+  renderCloudStatus();
+}
+// This device's own entries and spots (the signed-out copy), for the one-time upload.
+function deviceLog() { try { return (JSON.parse(localStorage.getItem(STORE_KEY2) || "[]") || []).map(normEntry); } catch (e) { return []; } }
+function deviceSpots() { try { return JSON.parse(localStorage.getItem(SPOTS_KEY) || "[]") || []; } catch (e) { return []; } }
+function deviceNew() {
+  const have = new Set(load().map((r) => String(r.id))), haveS = new Set(loadSpots().map((s) => String(s.id)));
+  const log = deviceLog().filter((r) => !have.has(String(r.id))), spots = deviceSpots().filter((s) => !haveS.has(String(s.id)));
+  return { log, spots, hunts: log.filter((r) => !isScout(r)).length, scouts: log.filter(isScout).length };
+}
+function uploadDevice() {
+  const n = deviceNew();
+  if (n.spots.length) saveSpots(loadSpots().concat(n.spots));
+  if (n.log.length) save(load().concat(n.log));
+  localStorage.setItem(cKey("upload_asked"), "done");
+  refreshAllViews();
+  return n;
+}
+const plural = (k, w) => `${k} ${w}${k === 1 ? "" : "s"}`;
+function maybeUploadPrompt() {
+  if (!cloudOn() || !CLOUD.pulled) return;
+  try { if (localStorage.getItem(cKey("upload_asked"))) return; } catch (e) { return; }
+  const n = deviceNew();
+  if (!n.log.length && !n.spots.length) { localStorage.setItem(cKey("upload_asked"), "nothing"); return; }
+  openAcct("upload");
+}
+
+// ---- Account dialog ----
+const ACCT_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>';
+let acctView = "", acctMsg = { text: "", cls: "" };
+function cloudState() {
+  if (!cloudOn()) return { cls: "", text: "" };
+  const n = cloudQueue().length;
+  if (CLOUD.err && navigator.onLine) return { cls: "err", text: `Couldn't sync (${CLOUD.err}). ${n ? plural(n, "change") + " waiting; " : ""}will retry.` };
+  if (!navigator.onLine) return { cls: "wait", text: n ? `Offline: ${plural(n, "change")} waiting to send.` : "Offline: showing your saved copy." };
+  if (CLOUD.busy || n) return { cls: "wait", text: n ? `Sending ${plural(n, "change")}…` : "Syncing…" };
+  return { cls: "ok", text: "Saved to your account. All changes sent." };
+}
+function renderAcctBtn() {
+  const b = $("acctbtn"); if (!b) return;
+  if (!SB) { b.hidden = true; return; }
+  b.hidden = false;
+  const st = cloudState();
+  b.innerHTML = cloudOn() ? `${ACCT_ICON}<span class="adot ${st.cls}"></span><span class="alab">Account</span>` : `${ACCT_ICON}<span class="alab">Sign in</span>`;
+  b.title = cloudOn() ? `Signed in as ${CLOUD.email}. ${st.text}` : "Sign in to keep your hunt log, scouts and spots in your account";
+  b.setAttribute("aria-label", cloudOn() ? `Account: signed in as ${CLOUD.email}` : "Sign in");
+}
+function renderCloudStatus() {
+  renderAcctBtn();
+  const el = $("cloudstat"); if (!el) return;
+  if (!SB) { el.textContent = ""; return; }
+  if (!cloudOn()) { el.className = "cloudstat"; el.textContent = "Saved in this browser only. Sign in to keep your log in your account."; return; }
+  const st = cloudState(); el.className = "cloudstat " + st.cls; el.textContent = st.text;
+  if (acctView === "account" && !$("acctwrap").hidden) renderAcct();
+}
+function acctSay(text, cls) { acctMsg = { text, cls: cls || "" }; const m = $("acctmsg"); if (m) { m.textContent = text; m.className = "msg " + (cls || ""); } }
+function openAcct(view) { acctView = view || (cloudOn() ? "account" : "signin"); acctMsg = { text: "", cls: "" }; $("acctwrap").hidden = false; renderAcct(); const f = $("acctbox").querySelector("input,button.act"); if (f) f.focus(); }
+function closeAcct() { $("acctwrap").hidden = true; acctView = ""; }
+function renderAcct() {
+  const msg = `<p class="msg ${acctMsg.cls}" id="acctmsg" role="status">${esc(acctMsg.text)}</p>`;
+  const close = `<button type="button" class="act ghost" data-acct="close">Close</button>`;
+  let title = "Sign in", sub = "Keep your log in your account", body = "";
+  if (acctView === "signin") {
+    body = `<form id="acctform" data-acct-form="signin"><div class="acctbody">` +
+      `<label>Email<input type="email" id="acct_email" autocomplete="username" required value="${esc(CLOUD.lastEmail || "")}"></label>` +
+      `<label>Password<input type="password" id="acct_pw" autocomplete="current-password" required></label>` +
+      `<div class="row"><button class="act accent" type="submit">Sign in</button>${close}</div>` +
+      `<button type="button" class="linkbtn" data-acct="forgot">Forgot password?</button>${msg}` +
+      `<p class="msg">Accounts are by invitation. Signed out, everything still works and is saved in this browser.</p></div></form>`;
+  } else if (acctView === "forgot") {
+    title = "Reset password"; sub = "We'll email you a link";
+    body = `<form id="acctform" data-acct-form="forgot"><div class="acctbody">` +
+      `<label>Email<input type="email" id="acct_email" autocomplete="username" required value="${esc(CLOUD.lastEmail || "")}"></label>` +
+      `<div class="row"><button class="act accent" type="submit">Send reset link</button><button type="button" class="act ghost" data-acct="signin">Back</button></div>${msg}</div></form>`;
+  } else if (acctView === "setpw") {
+    title = "Set your password"; sub = CLOUD.email ? `For ${CLOUD.email}` : "";
+    body = `<form id="acctform" data-acct-form="setpw"><div class="acctbody">` +
+      `<label>New password (8 or more characters)<input type="password" id="acct_pw" autocomplete="new-password" minlength="8" required></label>` +
+      `<label>Repeat it<input type="password" id="acct_pw2" autocomplete="new-password" minlength="8" required></label>` +
+      `<div class="row"><button class="act accent" type="submit">Save password</button>${close}</div>${msg}</div></form>`;
+  } else if (acctView === "upload") {
+    const n = deviceNew();
+    title = "Upload this device's log"; sub = "One time, per browser";
+    body = `<div class="acctbody"><p style="margin:0">Upload ${plural(n.hunts, "hunt")}, ${plural(n.scouts, "scout")} and ${plural(n.spots.length, "spot")} saved on this device to your account?</p>` +
+      `<p class="msg">Anything already in your account is skipped, so uploading twice never makes duplicates. This device's own copy is kept.</p>` +
+      `<div class="row"><button type="button" class="act accent" data-acct="doupload">Upload</button><button type="button" class="act ghost" data-acct="notnow">Not now</button></div>${msg}</div>`;
+  } else {
+    const st = cloudState(), q = cloudQueue().length, n = deviceNew();
+    title = "Account"; sub = CLOUD.email;
+    body = `<div class="acctbody"><div class="stat">${esc(st.text)}${CLOUD.pulled ? `<br><span class="msg">Last synced ${new Date(CLOUD.pulled).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.</span>` : ""}</div>` +
+      `<div class="row"><button type="button" class="act" data-acct="sync">Sync now</button>` +
+      (n.log.length || n.spots.length ? `<button type="button" class="act" data-acct="upload">Upload this device's entries (${n.log.length + n.spots.length})</button>` : "") + `</div>` +
+      `<p class="msg">Your hunts, scouts and spots are saved to your account and on this device, so the log works with no signal; changes are sent when you're back online. Only you can see them.</p>` +
+      `<div class="row"><button type="button" class="act ghost" data-acct="signout">Sign out</button>${close}</div>${q ? `<p class="msg bad">${plural(q, "change")} not sent yet.</p>` : ""}${msg}</div>`;
+  }
+  $("acctbox").innerHTML = shHead(ACCT_ICON, title, sub) + body;
+}
+async function acctAction(a) {
+  const c = CLOUD.client;
+  if (a === "close") return closeAcct();
+  if (a === "signin" || a === "forgot") { acctView = a; acctMsg = { text: "", cls: "" }; return renderAcct(); }
+  if (a === "upload") { acctView = "upload"; acctMsg = { text: "", cls: "" }; return renderAcct(); }
+  if (a === "notnow") { try { localStorage.setItem(cKey("upload_asked"), "later"); } catch (e) {} return closeAcct(); }
+  if (a === "doupload") {
+    const n = uploadDevice();
+    acctView = "account"; acctMsg = { text: `Added ${plural(n.hunts, "hunt")}, ${plural(n.scouts, "scout")} and ${plural(n.spots.length, "spot")} to your account. This device's copy is kept.`, cls: "good" };
+    renderAcct(); return cloudFlush();
+  }
+  if (a === "sync") { acctSay("Syncing…"); const ok = await cloudPull(); return acctSay(ok ? "Up to date." : (navigator.onLine ? "Couldn't sync: " + (CLOUD.err || "try again") : "You're offline; changes will send when you're back online."), ok ? "good" : "bad"); }
+  if (a === "signout") {
+    const q = cloudQueue().length;
+    if (q && !window.confirm(`${plural(q, "change")} haven't been sent to your account yet and will be lost on this device if you sign out. Sign out anyway?`)) return;
+    const uid = CLOUD.uid;
+    try { await c.auth.signOut({ scope: "local" }); } catch (e) {}
+    ["log", "spots", "queue"].forEach((k) => { try { localStorage.removeItem(`waterfowl_cloud_${uid}_${k}`); } catch (e) {} });
+    CLOUD.uid = null; CLOUD.email = ""; CLOUD.pulled = 0; CLOUD.err = "";
+    closeAcct(); refreshAllViews();
+  }
+}
+async function acctSubmit(kind) {
+  const c = CLOUD.client, email = ($("acct_email") || {}).value, pw = ($("acct_pw") || {}).value;
+  if (email) CLOUD.lastEmail = email.trim();
+  if (!navigator.onLine) return acctSay("You're offline. Try again when you have a signal.", "bad");
+  if (kind === "signin") {
+    acctSay("Signing in…");
+    const { error } = await c.auth.signInWithPassword({ email: email.trim(), password: pw });
+    if (error) return acctSay(error.message === "Invalid login credentials" ? "That email and password don't match an account." : error.message, "bad");
+    acctView = "account"; acctMsg = { text: "Signed in.", cls: "good" };
+  } else if (kind === "forgot") {
+    const redirectTo = /^https?:/.test(location.href) ? location.href.split("#")[0] : (SB.site_url || undefined);
+    const { error } = await c.auth.resetPasswordForEmail(email.trim(), { redirectTo });
+    if (error) return acctSay(error.message, "bad");
+    acctSay("If that email has an account, a reset link is on its way. Open it on this device.", "good");
+  } else if (kind === "setpw") {
+    if (pw.length < 8) return acctSay("Use 8 or more characters.", "bad");
+    if (pw !== $("acct_pw2").value) return acctSay("The two passwords don't match.", "bad");
+    const { error } = await c.auth.updateUser({ password: pw });
+    if (error) return acctSay(error.message, "bad");
+    acctView = "account"; acctMsg = { text: "Password saved. You're signed in.", cls: "good" }; renderAcct();
+    setTimeout(maybeUploadPrompt, 1500);
+  }
+}
+async function onAuth(ev, session) {
+  const u = session && session.user, uid = u ? u.id : null;
+  if (u) CLOUD.email = u.email || CLOUD.email;
+  if (ev === "PASSWORD_RECOVERY" || (u && ACCT_HASH.type && /invite|recovery/.test(ACCT_HASH.type) && !ACCT_HASH.done)) { ACCT_HASH.done = true; CLOUD.uid = uid; openAcct("setpw"); }
+  if (uid !== CLOUD.uid) { CLOUD.uid = uid; CLOUD.pulled = 0; CLOUD.err = ""; refreshAllViews(); }
+  renderCloudStatus();
+  if (uid && (ev === "SIGNED_IN" || ev === "INITIAL_SESSION") && !CLOUD.pulled) {
+    if (await cloudPull()) { if (acctView !== "setpw") maybeUploadPrompt(); }
+  }
+}
+const ACCT_HASH = (() => {
+  const h = location.hash || "", g = (k) => { const m = h.match(new RegExp("[#&]" + k + "=([^&]*)")); return m ? decodeURIComponent(m[1].replace(/\+/g, " ")) : ""; };
+  return { type: g("type"), error: g("error_description"), done: false };
+})();
+function initAccount() {
+  renderCloudStatus();
+  if (!SB) return;
+  try {
+    CLOUD.client = window.supabase.createClient(SB.url, SB.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: SB_AUTH_KEY, flowType: "implicit" } });
+  } catch (e) { CLOUD.err = String(e); $("acctbtn").hidden = true; return; }
+  CLOUD.client.auth.onAuthStateChange((ev, session) => { setTimeout(() => onAuth(ev, session), 0); });
+  if (ACCT_HASH.error) { openAcct("signin"); acctSay(ACCT_HASH.error + " Ask for a new invite or use Forgot password.", "bad"); }
+  if (ACCT_HASH.type || ACCT_HASH.error) setTimeout(() => { try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} }, 1500);
+  $("acctbtn").addEventListener("click", () => openAcct());
+  $("acctwrap").addEventListener("click", (e) => { if (e.target === $("acctwrap")) closeAcct(); const b = e.target.closest("[data-acct]"); if (b) acctAction(b.dataset.acct); });
+  $("acctwrap").addEventListener("submit", (e) => { e.preventDefault(); const f = e.target.closest("[data-acct-form]"); if (f) acctSubmit(f.dataset.acctForm); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("acctwrap").hidden) closeAcct(); });
+  window.addEventListener("online", () => cloudPull());
+  window.addEventListener("offline", () => renderCloudStatus());
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && cloudOn() && Date.now() - CLOUD.pulled > 60000) cloudPull(); });
+  setInterval(() => { if (cloudOn() && cloudQueue().length) cloudFlush(); }, 120000);
 }
 
 // ---- CSV ----
@@ -5154,7 +5476,7 @@ function initId() {
 }
 function idShown(on) { if (on) renderId(); }
 
-initId(); initDex(); initWind(); initTabs(); initMap(); initDays(); initLog(); initSpotPick(); initHome(); renderHeadline(); renderLimits(); renderLastHunt();
+initId(); initDex(); initWind(); initTabs(); initMap(); initDays(); initLog(); initSpotPick(); initHome(); renderHeadline(); renderLimits(); renderLastHunt(); initAccount();
 </script>
 </body>
 </html>
@@ -5163,12 +5485,30 @@ initId(); initDex(); initWind(); initTabs(); initMap(); initDays(); initLog(); i
 
 SITE_HTML = os.path.join("site", "index.html")   # --site: also write the page here for Netlify
 
+# Online accounts (Supabase). The URL and publishable key live in assets/supabase_config.json; supabase-js is
+# inlined from assets/vendor so the page doesn't rely on a CDN. make_share_pack.py strips this block, so the
+# offline zip has no sign-in. Without the config file the page simply has no sign-in.
+SB_CONFIG_JSON = os.path.join(ASSETS_DIR, "supabase_config.json")
+SB_LIB_JS = os.path.join(ASSETS_DIR, "vendor", "supabase-js-2.120.1", "supabase.js")
+SB_START, SB_END = "<!--FF-SUPABASE-START-->", "<!--FF-SUPABASE-END-->"
+
+def supabase_block():
+    if not (os.path.exists(SB_CONFIG_JSON) and os.path.exists(SB_LIB_JS)):
+        return ""
+    c = json.load(open(SB_CONFIG_JSON, encoding="utf-8"))
+    cfg = {"url": c["url"], "key": c["publishable_key"], "site_url": c.get("site_url", "")}
+    lib = open(SB_LIB_JS, encoding="utf-8").read()
+    assert "</script" not in lib.lower()
+    return (f"{SB_START}\n<script>/* supabase-js 2.120.1 (MIT licence, assets/vendor/supabase-js-2.120.1/LICENSE) */\n{lib}\n</script>\n"
+            f"<script>const SB_CFG = {json.dumps(cfg)};</script>\n{SB_END}")
+
 if __name__ == "__main__":
     import sys
     data = build_data()
     os.makedirs(OUT_DIR, exist_ok=True)
     payload = json.dumps(data).replace("</", "<\\/")
     html = PAGE.replace("__FAVICON__", favicon_uri()).replace("__LOGO_FULL__", logo_full()).replace("__LOGO_WELCOME__", logo_full("ffclip-w")).replace("__DATA__", payload)
+    html = html.replace("__SUPABASE__", supabase_block())
     with open(HTML_PATH, "w", encoding="utf-8") as f:
         f.write(html)
     if "--site" in sys.argv:

@@ -35,6 +35,20 @@ jobs:
           echo "go=$go" >> "$GITHUB_OUTPUT"
           echo "Run the refresh: $go"
 
+      - name: Keep the Supabase project awake
+        if: steps.when.outputs.go == 'true'
+        continue-on-error: true
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          # One small read so the free project never pauses for inactivity. Row-level security returns an
+          # empty list to the public key, which still counts as activity.
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then echo "Supabase secrets not set: skipped"; exit 0; fi
+          code=$(curl -s -m 30 -o /tmp/sb.json -w "%{http_code}" "$SUPABASE_URL/rest/v1/spots?select=id&limit=1" -H "apikey: $SUPABASE_KEY")
+          echo "Supabase answered HTTP $code: $(head -c 200 /tmp/sb.json)"
+          [ "$code" = "200" ]
+
       - uses: actions/checkout@v4
         if: steps.when.outputs.go == 'true'
 
