@@ -942,8 +942,9 @@ PAGE = r"""<!DOCTYPE html>
   .houtlook { margin:0 0 12px; color:var(--ink2); line-height:1.6; }
   .houtlook .lvl { display:inline-block; width:12px; height:12px; border-radius:50%; margin-right:8px; vertical-align:-1px; }
   .houtlook .latetag { margin-left:8px; }
-  .fresh { margin:-8px 4px 0; font-size:12.5px; color:var(--ink2); }
-  .fresh.old { color:#7a4a12; background:#fbeedd; box-shadow:inset 0 0 0 1px rgba(217,140,43,.45); border-radius:10px; padding:7px 12px; margin:-6px 0 0; font-weight:600; }
+  .fresh { margin:4px 0 10px; font-size:12.5px; color:var(--ink2); }
+  .fresh button { font:inherit; color:inherit; background:none; border:0; padding:0; text-decoration:underline; cursor:pointer; }
+  .fresh.old { color:#7a4a12; background:#fbeedd; box-shadow:inset 0 0 0 1px rgba(217,140,43,.45); border-radius:10px; padding:7px 12px; font-weight:600; }
   .glance { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; }
   .gtile { background:#F7F5F0; border-radius:12px; padding:10px 12px; display:flex; flex-direction:column; gap:3px; min-width:0; }
   .gtile .glab { font-size:11px; text-transform:uppercase; letter-spacing:.06em; color:var(--ink2); font-weight:700; }
@@ -1409,6 +1410,7 @@ __SUPABASE__
 <div class="acctwrap" id="acctwrap" hidden><div class="acctbox" role="dialog" aria-modal="true" aria-labelledby="accttitle" id="acctbox"></div></div>
 <main>
 <div class="infoline"><span>Dates are Simcoe hunt days: one day before the US radars see the push.</span><span id="issued"></span></div>
+<p class="fresh" id="fresh"></p>
 <div class="tabpanel" data-tab="home" role="tabpanel" id="panel-home" aria-labelledby="tab-home">
   <section class="card shcard hcard welcome" id="welcome">
     <div class="shbar welbar"><span class="wlogo">__LOGO_WELCOME__</span><button type="button" class="wabout" id="wabout" aria-expanded="true" aria-controls="welcomebody">About</button></div>
@@ -1424,7 +1426,6 @@ __SUPABASE__
     </div>
   </section>
   <section class="card shcard hcard" id="headline" aria-live="polite"></section>
-  <p class="fresh" id="fresh"></p>
   <section class="card shcard hcard" id="nineday"></section>
   <section class="card shcard hcard" id="glance"></section>
   <section class="quickacts" aria-label="Quick actions">
@@ -2093,16 +2094,22 @@ function renderHeadline() {
   { const sb = el.querySelector(".wday.best"), ws = el.querySelector(".wdays"); if (sb && ws.scrollWidth > ws.clientWidth) ws.scrollLeft = Math.max(0, sb.offsetLeft - ws.clientWidth / 2); }
   renderFresh(); renderGlance(); renderNineDay();
 }
-// Forecast freshness: amber when the copy is more than 2 days old
+// Forecast freshness, on every tab: orange once the forecast is more than 12 hours old. Rechecked every few minutes,
+// because a tab left open doesn't load the new page by itself.
+const FRESH_HOURS = 12;
 function renderFresh() {
   const t = DATA.built_at ? new Date(DATA.built_at) : new Date(DATA.issued + "T12:00:00");
   const txt = t.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) +
     (DATA.built_at ? ", " + t.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace("AM", "am").replace("PM", "pm") : "");
-  const old = (Date.now() - t.getTime()) > 2 * 86400000, el = $("fresh");
+  const old = (Date.now() - t.getTime()) > FRESH_HOURS * 3600000, el = $("fresh"), web = /^https?:$/.test(location.protocol);
   el.className = "fresh" + (old ? " old" : "");
-  el.innerHTML = old ? `Forecast updated ${esc(txt)}. Old forecast, get a fresh copy.` : `Forecast updated ${esc(txt)}`;
-  el.title = old ? "This copy doesn't update itself. Run Refresh Waterfowl Forecast, or get a fresh copy of the page." : "";
+  el.innerHTML = `Forecast updated: ${esc(txt)}` + (old ? `. More than ${FRESH_HOURS} hours old. ` +
+    (web ? `<button type="button" id="freshreload">Reload for the latest</button>` : "Get a fresh copy.") : "");
+  el.title = old && !web ? "This copy doesn't update itself. Run Refresh Waterfowl Forecast, or get a fresh copy of the page." : "";
+  if ($("freshreload")) $("freshreload").onclick = () => location.reload();
 }
+setInterval(renderFresh, 300000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") renderFresh(); });
 // Today / Tomorrow at a glance, for Barrie or a saved spot (remembered; default: the spot of the last entry logged, else Barrie)
 const GL_LOC_KEY = "waterfowl_glance_loc_v1", GL_CACHE_KEY = "waterfowl_glance_wx_v1";
 let glDay = null, glWx = {}, glTried = {};
