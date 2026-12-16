@@ -1,0 +1,72 @@
+[
+ {
+  "date": "2023-10-28",
+  "n": 4,
+  "mean": 59.1,
+  "tot": 236.4,
+  "stations": "KBUF,KCLE,KDTX,KTYX"
+ },
+ {
+  "date": "2022-10-26",
+  "n": 5,
+  "mean": 36.6,
+  "tot": 183.2,
+  "stations": "KAPX,KBUF,KCLE,KDTX,KTYX"
+ },
+ {
+  "date": "2022-10-23",
+  "n": 4,
+  "mean": 42.5,
+  "tot": 170.1,
+  "stations": "KBUF,KCLE,KDTX,KTYX"
+ },
+ {
+  "date": "2013-10-14",
+  "n": 5,
+  "mean": 27.5,
+  "tot": 137.3,
+  "stations": "KAPX,KBUF,KCLE,KDTX,KTYX"
+ },
+ {
+  "date": "2014-10-18",
+  "n": 4,
+  "mean": 33.7,
+  "tot": 135.0,
+  "stations": "KAPX,KBUF,KCLE,KDTX"
+ },
+ {
+  "date": "2015-10-14",
+  "n": 4,
+  "mean": 32.4,
+  "tot": 129.7,
+  "stations": "KBUF,KCLE,KDTX,KTYX"
+ },
+ {
+  "date": "2024-11-01",
+  "n": 4,
+  "mean": 32.2,
+  "tot": 129.0,
+  "stations": "KAPX,KBUF,KCLE,KDTX"
+ },
+ {
+  "date": "2023-10-12",
+  "n": 5,
+  "mean": 25.6,
+  "tot": 128.1,
+  "stations": "KAPX,KBUF,KCLE,KDTX,KTYX"
+ },
+ {
+  "date": "2022-10-27",
+  "n": 3,
+  "mean": 38.3,
+  "tot": 115.0,
+  "stations": "KBUF,KCLE,KTYX"
+ },
+ {
+  "date": "2017-11-03",
+  "n": 5,
+  "mean": 21.3,
+  "tot": 106.3,
+  "stations": "KAPX,KBUF,KCLE,KDTX,KTYX"
+ }
+]

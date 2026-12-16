@@ -1,0 +1,19 @@
+{
+  "share": 0.474,
+  "share_source": "from radar: median 1.47x - 1",
+  "fade": [
+    1.0,
+    0.7,
+    0.4,
+    0.0
+  ],
+  "max_days": 4,
+  "front_min": 6,
+  "rain_full_day_mm": 5.0,
+  "dry_morning_mm": 2.0,
+  "snow_boost": 1.0,
+  "cases": 386,
+  "median_excess": 1.474,
+  "p_value": 1.1360404498889984e-23,
+  "note": "Tuned by held_up_tune.py from 1996-2025 radar and ERA5 Simcoe weather (100 m wind as a stand-in for 750 m)."
+}

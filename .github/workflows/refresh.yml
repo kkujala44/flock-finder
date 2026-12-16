@@ -1,0 +1,62 @@
+# Rebuilds the forecast page about 5 am, 11 am and 5 pm Toronto time, and on demand ("Run workflow").
+# GitHub schedules run in UTC, so there is one line for daylight time (EDT, UTC-4) and one for standard time
+# (EST, UTC-5); the first step skips whichever doesn't match today's Toronto offset.
+name: Refresh forecast
+
+on:
+  schedule:
+    - cron: "7 9,15,21 * * *"     # EDT: 5:07 am, 11:07 am, 5:07 pm
+    - cron: "7 10,16,22 * * *"    # EST: 5:07 am, 11:07 am, 5:07 pm
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-forecast
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Toronto time
+        id: when
+        run: |
+          off=$(TZ=America/Toronto date +%z)
+          echo "Toronto now: $(TZ=America/Toronto date '+%a %b %d %H:%M %Z'), schedule: '${{ github.event.schedule }}'"
+          go=false
+          if [ "${{ github.event_name }}" != "schedule" ]; then go=true
+          elif [ "${{ github.event.schedule }}" = "7 9,15,21 * * *" ] && [ "$off" = "-0400" ]; then go=true
+          elif [ "${{ github.event.schedule }}" = "7 10,16,22 * * *" ] && [ "$off" = "-0500" ]; then go=true
+          fi
+          echo "go=$go" >> "$GITHUB_OUTPUT"
+          echo "Run the refresh: $go"
+
+      - uses: actions/checkout@v4
+        if: steps.when.outputs.go == 'true'
+
+      - uses: actions/setup-python@v5
+        if: steps.when.outputs.go == 'true'
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Install packages
+        if: steps.when.outputs.go == 'true'
+        run: pip install -r requirements.txt
+
+      - name: Build the forecast page
+        if: steps.when.outputs.go == 'true'
+        run: python build_app.py --site
+
+      - name: Commit the new page and forecast archive
+        if: steps.when.outputs.go == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/index.html output/forecast_archive.csv output/wind_grid.json
+          if git diff --cached --quiet; then echo "Nothing changed"; exit 0; fi
+          git commit -m "Forecast refresh $(TZ=America/Toronto date '+%Y-%m-%d %H:%M')"
+          git pull --rebase
+          git push

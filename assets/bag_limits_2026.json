@@ -1,0 +1,673 @@
+{
+ "title": "Summary of the Migratory Game Birds Hunting Regulations: Ontario, August 2026 to July 2027",
+ "season": "2026-2027 (August 2026 to July 2027)",
+ "source_url": "https://www.canada.ca/en/environment-climate-change/services/migratory-game-bird-hunting/regulations-provincial-territorial-summaries/ontario.html",
+ "page_date": "2026-08-04",
+ "checked": "2026-12-14",
+ "species": {
+  "ducks": "Ducks (other than Harlequin Ducks)",
+  "canada_geese": "Canada and Cackling Geese (combined)",
+  "snow_geese": "Snow and Ross's Geese (combined)"
+ },
+ "possession_null_means": "no possession limit",
+ "flags": [
+  "WMU 51 is not listed in any district on the federal page; it is shown as 'Not in any district' with no limits.",
+  "Hudson-James Bay takes the parts of WMUs 1D, 25 and 26 north of 51 N and east of 83 deg 45' W; Northern takes the parts south of 51 N and west of 83 deg 45' W. The page doesn't assign the other two corners; here they go to Northern.",
+  "Southern WMU 94, Canada and Cackling Geese: the page gives a daily limit of 3 with no date window and leaves 94 out of the Oct 31 - Dec 30 limit of 5. Shown as 3 for Sep 26 - Dec 30.",
+  "Possession limits for Canada, Cackling, Snow and Ross's Geese are 'no limit' on the page; shown as null.",
+  "The page lists no species limits for Mallard, Wood Duck, Canvasback, Redhead, Scaup, Pintail, eiders or scoters; only Barrow's Goldeneye (1, all districts) and American Black Duck (3 daily, WMUs 88-95).",
+  "Youth permit holders have their own limits (not included). Sunday gun hunting south of the French and Mattawa rivers depends on the municipality (provincial rule, not included)."
+ ],
+ "zones": {
+  "HJB": {
+   "name": "Hudson-James Bay District",
+   "district": "Hudson-James Bay",
+   "wmus": "1A, 1B, 1D, 25-26 (WMUs 1D, 25 and 26 split at 51 N / 83 deg 45' W)",
+   "species": {
+    "canada_geese": [
+     {
+      "daily": 5,
+      "end": "2026-12-16",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-09-01"
+     }
+    ],
+    "ducks": [
+     {
+      "daily": 6,
+      "end": "2026-12-16",
+      "flag": "",
+      "note": "Not more than 1 Barrow's Goldeneye in the daily bag or in possession. No open season for Harlequin Ducks.",
+      "possession": 18,
+      "start": "2026-09-01"
+     }
+    ],
+    "snow_geese": [
+     {
+      "daily": 50,
+      "end": "2026-12-16",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-09-01"
+     }
+    ]
+   }
+  },
+  "N1": {
+   "name": "Northern District, zone N1",
+   "district": "Northern",
+   "wmus": "1C, 1D, 2-7, 9, 11-12, 14-35, 38, 40 (WMUs 1D, 25 and 26 split at 51 N / 83 deg 45' W)",
+   "species": {
+    "canada_geese": [
+     {
+      "daily": 5,
+      "end": "2026-09-09",
+      "flag": "",
+      "note": "Early season",
+      "possession": null,
+      "start": "2026-09-01"
+     },
+     {
+      "daily": 5,
+      "end": "2026-12-16",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-09-10"
+     }
+    ],
+    "ducks": [
+     {
+      "daily": 6,
+      "end": "2026-12-25",
+      "flag": "",
+      "note": "Not more than 1 Barrow's Goldeneye in the daily bag or in possession. No open season for Harlequin Ducks.",
+      "possession": 18,
+      "start": "2026-09-10"
+     }
+    ],
+    "snow_geese": [
+     {
+      "daily": 20,
+      "end": "2026-12-16",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-09-01"
+     }
+    ]
+   }
+  },
+  "N2": {
+   "name": "Northern District, zone N2",
+   "district": "Northern",
+   "wmus": "8, 10, 13, 36-37, 39, 41, 45",
+   "species": {
+    "canada_geese": [
+     {
+      "daily": 10,
+      "end": "2026-09-09",
+      "flag": "",
+      "note": "Early season",
+      "possession": null,
+      "start": "2026-09-01"
+     },
+     {
+      "daily": 5,
+      "end": "2026-12-16",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-09-10"
+     }
+    ],
+    "ducks": [
+     {
+      "daily": 6,
+      "end": "2026-12-25",
+      "flag": "",
+      "note": "Not more than 1 Barrow's Goldeneye in the daily bag or in possession. No open season for Harlequin Ducks.",
+      "possession": 18,
+      "start": "2026-09-10"
+     }
+    ],
+    "snow_geese": [
+     {
+      "daily": 20,
+      "end": "2026-12-16",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-09-01"
+     }
+    ]
+   }
+  },
+  "C": {
+   "name": "Central District",
+   "district": "Central",
+   "wmus": "42-44, 46-50, 53-59",
+   "species": {
+    "canada_geese": [
+     {
+      "daily": 10,
+      "end": "2026-09-18",
+      "flag": "",
+      "note": "Early season",
+      "possession": null,
+      "start": "2026-09-01"
+     },
+     {
+      "daily": 5,
+      "end": "2026-12-16",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-09-19"
+     }
+    ],
+    "ducks": [
+     {
+      "daily": 6,
+      "end": "2027-01-03",
+      "flag": "",
+      "note": "Not more than 1 Barrow's Goldeneye in the daily bag or in possession. No open season for Harlequin Ducks.",
+      "possession": 18,
+      "start": "2026-09-19"
+     }
+    ],
+    "snow_geese": [
+     {
+      "daily": 20,
+      "end": "2026-12-16",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-09-01"
+     }
+    ]
+   }
+  },
+  "S1": {
+   "name": "Southern District, zone S1",
+   "district": "Southern",
+   "wmus": "60-64, 68, 74-76, 83",
+   "species": {
+    "canada_geese": [
+     {
+      "daily": 10,
+      "end": "2026-09-20",
+      "flag": "",
+      "note": "Early season",
+      "possession": null,
+      "start": "2026-09-10"
+     },
+     {
+      "daily": 5,
+      "end": "2026-10-30",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-09-26"
+     },
+     {
+      "daily": 5,
+      "end": "2026-12-30",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-10-31"
+     }
+    ],
+    "ducks": [
+     {
+      "daily": 6,
+      "end": "2027-01-10",
+      "flag": "",
+      "note": "Not more than 1 Barrow's Goldeneye in the daily bag or in possession. No open season for Harlequin Ducks.",
+      "possession": 18,
+      "start": "2026-09-26"
+     }
+    ],
+    "snow_geese": [
+     {
+      "daily": 20,
+      "end": "2027-01-10",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-09-26"
+     }
+    ]
+   }
+  },
+  "S2": {
+   "name": "Southern District, zone S2",
+   "district": "Southern",
+   "wmus": "65-67, 69B",
+   "species": {
+    "canada_geese": [
+     {
+      "daily": 10,
+      "end": "2026-09-20",
+      "flag": "",
+      "note": "Early season",
+      "possession": null,
+      "start": "2026-09-10"
+     },
+     {
+      "daily": 5,
+      "end": "2026-10-30",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-09-26"
+     },
+     {
+      "daily": 5,
+      "end": "2026-12-30",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-10-31"
+     }
+    ],
+    "ducks": [
+     {
+      "daily": 6,
+      "end": "2027-01-10",
+      "flag": "",
+      "note": "Not more than 1 Barrow's Goldeneye in the daily bag or in possession. No open season for Harlequin Ducks.",
+      "possession": 18,
+      "start": "2026-09-26"
+     }
+    ],
+    "snow_geese": [
+     {
+      "daily": 20,
+      "end": "2027-01-10",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-09-26"
+     },
+     {
+      "daily": 12,
+      "end": "2027-04-30",
+      "flag": "",
+      "note": "Spring special measures, only on farmland; electronic Snow and Ross's goose calls allowed",
+      "possession": null,
+      "start": "2027-04-01"
+     }
+    ]
+   }
+  },
+  "S3": {
+   "name": "Southern District, zone S3",
+   "district": "Southern",
+   "wmus": "69A, 70-73, 77-81, 86-87",
+   "species": {
+    "canada_geese": [
+     {
+      "daily": 10,
+      "end": "2026-09-20",
+      "flag": "",
+      "note": "Early season",
+      "possession": null,
+      "start": "2026-09-10"
+     },
+     {
+      "daily": 5,
+      "end": "2026-10-30",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-10-03"
+     },
+     {
+      "daily": 5,
+      "end": "2026-12-30",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-10-31"
+     },
+     {
+      "daily": 10,
+      "end": "2027-03-05",
+      "flag": "",
+      "note": "Winter season",
+      "possession": null,
+      "start": "2027-02-27"
+     }
+    ],
+    "ducks": [
+     {
+      "daily": 6,
+      "end": "2027-01-10",
+      "flag": "",
+      "note": "Not more than 1 Barrow's Goldeneye in the daily bag or in possession. No open season for Harlequin Ducks.",
+      "possession": 18,
+      "start": "2026-09-26"
+     }
+    ],
+    "snow_geese": [
+     {
+      "daily": 20,
+      "end": "2027-01-10",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-10-03"
+     },
+     {
+      "daily": 20,
+      "end": "2027-03-05",
+      "flag": "",
+      "note": "Winter season",
+      "possession": null,
+      "start": "2027-02-27"
+     }
+    ]
+   }
+  },
+  "S4": {
+   "name": "Southern District, zone S4",
+   "district": "Southern",
+   "wmus": "82, 84-85",
+   "species": {
+    "canada_geese": [
+     {
+      "daily": 8,
+      "end": "2026-09-20",
+      "flag": "",
+      "note": "Early season",
+      "possession": null,
+      "start": "2026-09-10"
+     },
+     {
+      "daily": 3,
+      "end": "2026-10-30",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-09-26"
+     },
+     {
+      "daily": 5,
+      "end": "2026-12-30",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-10-31"
+     }
+    ],
+    "ducks": [
+     {
+      "daily": 6,
+      "end": "2027-01-10",
+      "flag": "",
+      "note": "Not more than 1 Barrow's Goldeneye in the daily bag or in possession. No open season for Harlequin Ducks.",
+      "possession": 18,
+      "start": "2026-09-26"
+     }
+    ],
+    "snow_geese": [
+     {
+      "daily": 20,
+      "end": "2027-01-10",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-09-26"
+     }
+    ]
+   }
+  },
+  "S5": {
+   "name": "Southern District, zone S5",
+   "district": "Southern",
+   "wmus": "88-92",
+   "species": {
+    "canada_geese": [
+     {
+      "daily": 10,
+      "end": "2026-09-20",
+      "flag": "",
+      "note": "Early season",
+      "possession": null,
+      "start": "2026-09-10"
+     },
+     {
+      "daily": 5,
+      "end": "2026-10-30",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-10-03"
+     },
+     {
+      "daily": 5,
+      "end": "2026-12-30",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-10-31"
+     },
+     {
+      "daily": 10,
+      "end": "2027-03-05",
+      "flag": "",
+      "note": "Winter season",
+      "possession": null,
+      "start": "2027-02-27"
+     }
+    ],
+    "ducks": [
+     {
+      "daily": 6,
+      "end": "2027-01-10",
+      "flag": "",
+      "note": "Not more than 1 Barrow's Goldeneye in the daily bag or in possession. No open season for Harlequin Ducks. Not more than 3 American Black Ducks in the daily bag.",
+      "possession": 18,
+      "start": "2026-09-26"
+     }
+    ],
+    "snow_geese": [
+     {
+      "daily": 20,
+      "end": "2027-01-10",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-10-03"
+     },
+     {
+      "daily": 20,
+      "end": "2027-03-05",
+      "flag": "",
+      "note": "Winter season",
+      "possession": null,
+      "start": "2027-02-27"
+     }
+    ]
+   }
+  },
+  "S6": {
+   "name": "Southern District, zone S6",
+   "district": "Southern",
+   "wmus": "93",
+   "species": {
+    "canada_geese": [
+     {
+      "daily": 8,
+      "end": "2026-09-20",
+      "flag": "",
+      "note": "Early season",
+      "possession": null,
+      "start": "2026-09-10"
+     },
+     {
+      "daily": 3,
+      "end": "2026-10-30",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-10-03"
+     },
+     {
+      "daily": 5,
+      "end": "2026-12-30",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-10-31"
+     },
+     {
+      "daily": 8,
+      "end": "2027-03-05",
+      "flag": "",
+      "note": "Winter season",
+      "possession": null,
+      "start": "2027-02-27"
+     }
+    ],
+    "ducks": [
+     {
+      "daily": 6,
+      "end": "2027-01-10",
+      "flag": "",
+      "note": "Not more than 1 Barrow's Goldeneye in the daily bag or in possession. No open season for Harlequin Ducks. Not more than 3 American Black Ducks in the daily bag.",
+      "possession": 18,
+      "start": "2026-09-26"
+     }
+    ],
+    "snow_geese": [
+     {
+      "daily": 20,
+      "end": "2027-01-10",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-10-03"
+     },
+     {
+      "daily": 20,
+      "end": "2027-03-05",
+      "flag": "",
+      "note": "Winter season",
+      "possession": null,
+      "start": "2027-02-27"
+     }
+    ]
+   }
+  },
+  "S7": {
+   "name": "Southern District, zone S7",
+   "district": "Southern",
+   "wmus": "94",
+   "species": {
+    "canada_geese": [
+     {
+      "daily": 8,
+      "end": "2026-09-20",
+      "flag": "",
+      "note": "Early season",
+      "possession": null,
+      "start": "2026-09-10"
+     },
+     {
+      "daily": 3,
+      "end": "2026-12-30",
+      "flag": "The federal page gives WMU 94 a daily limit of 3 with no date window, and leaves WMU 94 out of the Oct 31 - Dec 30 limit of 5. Shown here as 3 for the whole Sep 26 - Dec 30 season; check the regulations.",
+      "note": "",
+      "possession": null,
+      "start": "2026-09-26"
+     }
+    ],
+    "ducks": [
+     {
+      "daily": 6,
+      "end": "2027-01-10",
+      "flag": "",
+      "note": "Not more than 1 Barrow's Goldeneye in the daily bag or in possession. No open season for Harlequin Ducks. Not more than 3 American Black Ducks in the daily bag.",
+      "possession": 18,
+      "start": "2026-09-26"
+     }
+    ],
+    "snow_geese": [
+     {
+      "daily": 20,
+      "end": "2027-01-10",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-09-26"
+     }
+    ]
+   }
+  },
+  "S8": {
+   "name": "Southern District, zone S8",
+   "district": "Southern",
+   "wmus": "95",
+   "species": {
+    "canada_geese": [
+     {
+      "daily": 10,
+      "end": "2026-09-20",
+      "flag": "",
+      "note": "Early season",
+      "possession": null,
+      "start": "2026-09-10"
+     },
+     {
+      "daily": 5,
+      "end": "2026-10-30",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-09-26"
+     },
+     {
+      "daily": 5,
+      "end": "2026-12-30",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-10-31"
+     }
+    ],
+    "ducks": [
+     {
+      "daily": 6,
+      "end": "2027-01-10",
+      "flag": "",
+      "note": "Not more than 1 Barrow's Goldeneye in the daily bag or in possession. No open season for Harlequin Ducks. Not more than 3 American Black Ducks in the daily bag.",
+      "possession": 18,
+      "start": "2026-09-26"
+     }
+    ],
+    "snow_geese": [
+     {
+      "daily": 20,
+      "end": "2027-01-10",
+      "flag": "",
+      "note": "",
+      "possession": null,
+      "start": "2026-09-26"
+     }
+    ]
+   }
+  },
+  "U": {
+   "name": "Not in any district (WMU 51)",
+   "district": "Unassigned",
+   "wmus": "51",
+   "species": {}
+  }
+ }
+}

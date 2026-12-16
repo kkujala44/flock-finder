@@ -1,0 +1,65 @@
+[
+ {
+  "date": "2026-11-01",
+  "moos": 0.0,
+  "moos_mean": 3.27,
+  "ger": 0.0,
+  "ger_mean": 4.33,
+  "ice": 0.0,
+  "ice_mean": 0.0
+ },
+ {
+  "date": "2026-11-08",
+  "moos": 0.0,
+  "moos_mean": 4.5,
+  "ger": 0.0,
+  "ger_mean": 5.9,
+  "ice": 0.0,
+  "ice_mean": 0.0
+ },
+ {
+  "date": "2026-11-15",
+  "moos": 0.0,
+  "moos_mean": 7.37,
+  "ger": 0.0,
+  "ger_mean": 9.8,
+  "ice": 0.0,
+  "ice_mean": 0.01
+ },
+ {
+  "date": "2026-11-22",
+  "moos": 5.0,
+  "moos_mean": 11.2,
+  "ger": 4.0,
+  "ger_mean": 12.97,
+  "ice": 0.0,
+  "ice_mean": 0.06
+ },
+ {
+  "date": "2026-11-29",
+  "moos": 12.0,
+  "moos_mean": 16.8,
+  "ger": 8.0,
+  "ger_mean": 19.03,
+  "ice": 0.0,
+  "ice_mean": 0.15
+ },
+ {
+  "date": "2026-12-06",
+  "moos": 6.0,
+  "moos_mean": 20.8,
+  "ger": 1.0,
+  "ger_mean": 24.17,
+  "ice": 0.0,
+  "ice_mean": 0.49
+ },
+ {
+  "date": "2026-12-13",
+  "moos": 5.0,
+  "moos_mean": 25.2,
+  "ger": 2.0,
+  "ger_mean": 28.13,
+  "ice": 0.0,
+  "ice_mean": 1.57
+ }
+]

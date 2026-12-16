@@ -1,0 +1,47 @@
+# Flock Finder repo: only what the daily online build needs.
+# Everything is ignored first, then the needed files are let back in by name, so hunt logs, spots,
+# backups, CSV exports, share packs, data/ and radar files can't slip in by accident.
+/*
+!/.gitignore
+!/.gitattributes
+!/requirements.txt
+!/netlify.toml
+!/.github/
+
+# Daily build scripts
+!/build_app.py
+!/forecast_today.py
+!/weather_features.py
+!/weather_step2.py
+!/radar_step1.py
+!/models_file.py
+!/snow_ice.py
+!/narr_winds.py
+!/export_site_data.py
+
+# Small map layers and bag limits (copies of data/ files made by export_site_data.py)
+!/assets/
+
+# The published page
+!/site/
+
+# Model files and small outputs the build reads; the forecast archive it appends to; the wind grid fallback
+!/output/
+/output/*
+!/output/final_models.json
+!/output/setup_model.json
+!/output/birds_around.json
+!/output/held_up_rule.json
+!/output/regional_events_night.csv
+!/output/regional_events_late.csv
+!/output/push_top10.json
+!/output/north_normals.json
+!/output/forecast_archive.csv
+!/output/wind_grid.json
+
+# Never, wherever they turn up
+**/hunt_log*
+**/*backup*
+**/spots*
+**/__pycache__/
+*.zip

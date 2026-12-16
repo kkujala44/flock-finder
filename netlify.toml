@@ -1,0 +1,11 @@
+# Netlify serves the page that GitHub Actions builds into site/. There is no build step on Netlify.
+[build]
+  publish = "site"
+  command = "echo 'No build step: GitHub Actions builds site/index.html'"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+    X-Robots-Tag = "noindex"
+    Referrer-Policy = "strict-origin-when-cross-origin"
