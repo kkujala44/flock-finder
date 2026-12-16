@@ -49,7 +49,7 @@ SPECIES_RULES = [
 ]
 # Every run appends its Simcoe outlook here; earlier rows are never rewritten.
 ARCHIVE_CSV = os.path.join(OUT_DIR, "forecast_archive.csv")
-ARCHIVE_COLS = ["run_at", "issued", "simcoe_date", "days_ahead", "chance", "level", "normal", "cold_front", "flying", "hunt_score", "front_arrival"]
+ARCHIVE_COLS = ["run_at", "issued", "simcoe_date", "days_ahead", "chance", "level", "normal", "cold_front", "flying", "hunt_score", "front_arrival", "s_wind_release"]
 
 
 def append_archive(days, issued):
@@ -60,7 +60,7 @@ def append_archive(days, issued):
                          "chance": d["chance"], "level": d["level"], "normal": d["normal"],
                          "cold_front": d["cold_front"], "flying": d["flying"] or "",
                          "hunt_score": "" if d.get("hunt_score") is None else int(d["hunt_score"]),
-                         "front_arrival": d["front_arrival"]} for d in days], columns=ARCHIVE_COLS)
+                         "front_arrival": d["front_arrival"], "s_wind_release": d["s_release"] is not None} for d in days], columns=ARCHIVE_COLS)
     exists = os.path.exists(ARCHIVE_CSV) and os.path.getsize(ARCHIVE_CSV) > 0
     if exists:
         old = pd.read_csv(ARCHIVE_CSV, keep_default_na=False, dtype=str)
@@ -353,6 +353,9 @@ def build_data():
             "outlook": num(r.get("simcoe_push_outlook", np.nan), 0),
             "hunt_score": num(r.get("simcoe_hunt_score", np.nan), 0), "hunt_score_why": txt(r.get("simcoe_hunt_score_why")),
             "front_arrival": str(r.get("simcoe_front_arrival", False)) == "True",
+            "evening": {k: num(r.get(f"simcoe_evening_{k}", np.nan), 1 if k == "tailwind" else 0) for k in ("from", "kmh", "tailwind")},
+            "s_release": {k: num(r.get(f"simcoe_s_release_{k}", np.nan), 0) for k in ("held_from", "held_kmh", "eve_from", "eve_kmh")}
+                         if str(r.get("simcoe_s_release", False)) == "True" else None,
             "waterfowl_hint": str(r.get("simcoe_fast_hint", False)) == "True",
             "cold_front": str(r.get("simcoe_front_flag", False)) == "True",
             "effects": driver_effects(m, drv)[0], "effect_z": driver_effects(m, drv)[1],
@@ -702,8 +705,10 @@ PAGE = r"""<!DOCTYPE html>
   .strip button { position:relative; }
   .strip button .fmark { position:absolute; top:-7px; right:-5px; color:#1f4e79; line-height:0; }
   .flybadge { background:#fff; border:2px solid rgba(0,0,0,.25); border-radius:8px; padding:5px 10px 5px 6px;
-              display:flex; align-items:center; gap:8px; font-weight:700; font-size:15px; }
-  .flybadge .arrow { width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; }
+              font-weight:700; font-size:14px; line-height:1.25; }
+  .flybadge .fwin { display:flex; align-items:center; gap:8px; } .flybadge .fwin + .fwin { margin-top:5px; }
+  .flybadge .fnote { margin-top:4px; }
+  .flybadge .arrow { flex:none; width:26px; height:26px; border-radius:50%; display:flex; align-items:center; justify-content:center; }
   .flybadge .arrow svg { transition: transform .2s; }
   .flybadge .sub2 { font-weight:400; font-size:12px; color:var(--ink2); display:block; }
   .flystrip { display:flex; gap:3px; margin-top:3px; }
@@ -1236,7 +1241,7 @@ PAGE = r"""<!DOCTYPE html>
   .fheadline { font-size:19px !important; font-weight:700; line-height:1.3; margin:12px 0 6px !important; color:var(--ink); }
   .cfbadge { display:inline-flex; align-items:center; gap:8px; background:#1f4e79; color:#fff; font-weight:800; font-size:14px; border-radius:999px;
      padding:6px 14px 6px 8px; margin:4px 0 2px; cursor:help; box-shadow:0 2px 8px rgba(31,78,121,.25); }
-  .arrbadge { display:inline-block; border:1px dashed #1f4e79; color:#1f4e79; background:#fff; border-radius:999px; padding:5px 12px; font-size:13px; font-weight:700; }
+  .arrbadge { display:inline-block; margin-top:4px; border:1px dashed #1f4e79; color:#1f4e79; background:#fff; border-radius:999px; padding:5px 12px; font-size:13px; font-weight:700; }
   .strip button .farr { font-size:9.5px; line-height:1.15; font-weight:700; color:#1f4e79; white-space:normal; }
   .cfbadge .cfi { background:#fff; color:#1f4e79; border-radius:50%; width:24px; height:24px; display:inline-flex; align-items:center; justify-content:center; }
   .fhero .huntwhy { margin:8px 0 4px; } .fhero .expect { margin:6px 0; }
@@ -1503,9 +1508,7 @@ __SUPABASE__
     <div class="shbar"><span class="shico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg></span><div class="shtxt"><h3>Push area</h3><span class="shsub">Shaded by the selected day's push level, with your saved spots</span></div></div>
     <div class="mapwrap" id="mapwrap">
       <svg id="fmap" role="img" aria-label="Map of the forecast area around Simcoe County and Georgian Bay, shaded by the forecast level"></svg>
-      <div class="corner-tl"><div class="flybadge" id="flybadge"><span class="arrow" id="flyarrow"><svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
-        <path d="M11 2 L17 12 H13 V20 H9 V12 H5 Z" fill="currentColor"/></svg></span>
-        <span><span id="flyword">–</span><span class="sub2" id="flywind"></span></span></div>
+      <div class="corner-tl"><div class="flybadge" id="flybadge"></div>
         <div class="areanote" id="areanote">Forecast applies to the shaded area.</div></div>
       <div class="corner-tr"><div class="duck" id="duck" role="img" style="display:none"></div>
         <div class="frontbadge" id="frontbadge" role="img" style="display:none"></div></div>
@@ -1784,6 +1787,8 @@ const compass = (deg) => ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round
 const FLY_DESC = { Good: "tailwind of 11 km/h or more, dry", Fair: "light or cross winds, or a little rain or snow",
                    Poor: "headwind of 11 km/h or more, or 2 mm or more of rain or snow" };
 // "Mon night → Tue morning" for a hunt day
+// Flying is always worded as its two windows; colours use the worse one
+const flyBoth = (x) => `night before ${(x.fly_night || {}).flying || "–"}, morning ${(x.fly_day || {}).flying || "–"}`;
 const flyNight = (s) => `${wkd(addDays(s, -1))} night → ${wkd(s)} morning`;
 const STORE_KEY = "waterfowl_hunt_log_v1";
 
@@ -2194,7 +2199,7 @@ function renderGlance(fade) {
     tile("Sun", sh ? `↑ ${sh.sunrise}` : "–", sh ? `sunset ${sh.sunset}` : "") +
     tile(windLab, `${compSvg(wind.from)}<span>${esc(wind.val)}</span>`, esc(wind.sub), "Arrow shows where the wind is blowing to.") +
     tile(isT && W && W.current && !W.failed ? "Temperature now" : "Temperature", esc(temp.val), esc(temp.sub)) + `</div>` +
-    (d ? `<p class="gtoday">${isT ? "Today" : "Tomorrow"}: ${d.flying ? `flying ${esc(d.flying)} · ` : ""}${late(d) ? `Front ${d.setup}/10` : `push ${esc(d.level)}`}. ${expectHtml(d)}</p>` : "") + `</div>`;
+    (d ? `<p class="gtoday">${isT ? "Today" : "Tomorrow"}: ${d.flying ? `flying: ${esc(flyBoth(d))} · ` : ""}${late(d) ? `Front ${d.setup}/10` : `push ${esc(d.level)}`}. ${expectHtml(d)}</p>` : "") + `</div>`;
   el.querySelectorAll(".gltab").forEach((b) => b.addEventListener("click", () => { if (glDay !== b.dataset.gl) { glDay = b.dataset.gl; renderGlance(true); } }));
   $("glloc").addEventListener("change", (e) => { try { localStorage.setItem(GL_LOC_KEY, e.target.value); } catch (er) {} renderGlance(true); });
   glFetch(L);
@@ -2951,11 +2956,21 @@ function drvRow(icon, label, sub, value, cls, extra, effv) {
 // Front arrival: an unscored note to check against hunt logs (forecast_today.launch_evenings)
 const arrivalWhy = (d) => `A front passes Sudbury in the 24 hours before dusk on ${md(addDays(d.date, -1))}, the evening is colder and the wind aloft is a N or NW tailwind, so birds leaving then could reach Simcoe by this morning.`;
 const ARRIVAL_NOTE = "Not part of any score, and unproven: on 30 years of radar this rule did no better than luck. Log what you see.";
+// The hunt day's own evening: after both flying windows, so it isn't part of that day's rating
+const eveningLine = (d) => { const e = d.evening || {}; if (e.from == null || e.kmh == null) return "";
+  const kind = e.tailwind >= 3 ? "tailwind" : e.tailwind <= -3 ? "headwind" : e.kmh < 11 ? "light wind" : "crosswind";
+  return `<span class="sub2 fnote feve">${wkd(d.date)} 4 pm–midnight: ${compass(e.from)} ${e.kmh} km/h, ${kind}<br>(for ${wkdLong(addDays(d.date, 1))}; not scored here)</span>`; };
+// Held by wind, released: an unscored note to check against hunt logs (forecast_today.wind_release)
+const relName = (d) => `Held by ${compass(d.s_release.held_from)} wind, released ${wkdLong(addDays(d.date, -1))} evening`;
+const relWhy = (d) => { const r = d.s_release; return `${wkd(addDays(d.date, -2))} 4 pm–midnight: headwind from ${compass(r.held_from)}, ${r.held_kmh} km/h. ` +
+  `${wkd(addDays(d.date, -1))} 4 pm–midnight: tailwind from ${compass(r.eve_from)}, ${r.eve_kmh} km/h. 750 m up, shaded-area average.`; };
+const REL_NOTE = "Not part of any score. On 30 years of radar, evenings like this had about 1.3× the movement of similar tailwind evenings (all birds, not just waterfowl), but it didn't pick out pushes better. Log what you see.";
 function whyHtml(d) {
   const drv = d.driver_date, eff = d.effects || {}, n = d.north || {}, rows = [];
   if (d.cold_front) rows.push(drvRow(`<span class="frontin">${FRONT_SVG(18)}</span>`, "Cold front flag",
     `Sudbury: 5 °C or more colder ${md(drv)} → ${md(addDays(drv, 2))}, NW wind on ${md(addDays(drv, 1))}. Birds often move behind fronts like this. Not part of the push model.`, "On", "help", "flag"));
   if (d.front_arrival) rows.push(drvRow(DRV_ICON.flying, "Front arrival", `${esc(arrivalWhy(d))} ${ARRIVAL_NOTE}`, "Possible", "neutral", "hint"));
+  if (d.s_release) rows.push(drvRow(DRV_ICON.flying, esc(relName(d)), `${esc(relWhy(d))} ${REL_NOTE}`, "Possible", "neutral", "hint"));
   if (d.waterfowl_hint) rows.push(drvRow(`<span class="duckin">${DUCK_SVG(20)}</span>`, "Waterfowl hint", "Experimental, not yet reliable.", "On", "neutral", "hint"));
   const p = d.pressure_change, t = d.temp_change;
   rows.push(drvRow(DRV_ICON.pressure, "Pressure falling at Sudbury", `${md(addDays(drv, -3))} → ${md(addDays(drv, -1))}`,
@@ -3052,10 +3067,11 @@ function show(i) {
   wc.title = isGold10(d.hunt_score, d.setup) ? GOLD_TIP : "";
   { const fp = $("frontpill");
     fp.textContent = d.setup == null ? "Front –" : `Front ${d.setup}/10`; fp.className = "pill " + setupCls(d.setup); fp.title = SETUP_TIP;
-    const yp = $("flypill"), fl = d.flying || A.flying;
-    yp.textContent = `Flying ${fl || "–"}`; yp.className = "pill fly-" + (fl || "none");
-    yp.title = `Flying conditions: the worse of the night before (${(A.fly_night || {}).flying || "–"}) and the hunt morning, sunrise to 10 am (${(d.fly_day || A.fly_day || {}).flying || "–"}), about 750 m up.`;
-    $("herofront").innerHTML = (d.cold_front ? `<span class="cfbadge" title="Strong cold front up north: Sudbury 5 °C or more colder over 2 days with a NW wind. Birds often move behind fronts like this, especially late in the season. Not part of the push model; log what you see."><span class="cfi">${FRONT_SVG(16)}</span>Cold front flag</span>` : "") + (d.front_arrival ? ` <span class="arrbadge" title="${esc(arrivalWhy(d))} ${ARRIVAL_NOTE}">Front arrival possible (not scored)</span>` : ""); }
+    const yp = $("flypill"), fl = worseFly((d.fly_night || {}).flying, (d.fly_day || {}).flying);
+    yp.textContent = `Flying: ${flyBoth(d)}`; yp.className = "pill fly-" + (fl || "none");
+    yp.title = `Night before: ${md(addDays(d.date, -1))} 6 pm to ${md(d.date)} 6 am, shaded area. Morning: sunrise to 10 am, ${d.spot_name || "shaded area"}. Wind about 750 m up. The colour shows the worse of the two.`;
+    $("herofront").innerHTML = (d.cold_front ? `<span class="cfbadge" title="Strong cold front up north: Sudbury 5 °C or more colder over 2 days with a NW wind. Birds often move behind fronts like this, especially late in the season. Not part of the push model; log what you see."><span class="cfi">${FRONT_SVG(16)}</span>Cold front flag</span>` : "") + (d.front_arrival ? ` <span class="arrbadge" title="${esc(arrivalWhy(d))} ${ARRIVAL_NOTE}">Front arrival possible (not scored)</span>` : "") +
+      (d.s_release ? ` <span class="arrbadge" title="${esc(relWhy(d))} ${REL_NOTE}">${esc(relName(d))} (not scored)</span>` : ""); }
   $("level").style.display = L ? "none" : "";
   if (L) {
     $("chance").innerHTML = lateTag();
@@ -3088,26 +3104,18 @@ function show(i) {
   const duck = $("duck"); if (duck) duck.style.display = d.waterfowl_hint ? "" : "none";
   const fb = $("frontbadge"); if (fb) fb.style.display = d.cold_front ? "" : "none";
   if ($("flybadge")) {
-    const f = A.flying || "–", arrow = $("flyarrow");
-    $("flyword").textContent = `Flying: ${f}`;
-    arrow.title = "Arrow shows where the wind is blowing to.";
-    arrow.style.background = COLORS[A.flying] || "#e6e6e6";
-    arrow.style.color = A.flying === "Good" ? "#fff" : "#191919";
-    const svg = arrow.querySelector("svg");
-    if (A.wind_to != null) {
-      svg.style.visibility = "visible";
-      svg.style.transform = `rotate(${A.wind_to}deg)`;
-      $("flywind").textContent = `Wind 750 m up: ${windFrom(A.wind_to, A.wind_speed)}`;
-    } else { svg.style.visibility = "hidden"; $("flywind").textContent = ""; }
-    $("flybadge").title = `Flying for ${wkdLong(A.date)}: the worse of ${flyNight(A.date)} (${(A.fly_night || {}).flying || "–"}) ` +
-      `and ${wkdLong(A.date)} morning, sunrise to 10 am (${(A.fly_day || {}).flying || "–"}); wind shown is from the ${A.fly_worse_of === "day" ? "morning" : "night-before"} window, ` +
-      `about 750 m up over the shaded area.${A.flying ? ` ${A.flying} means ${FLY_DESC[A.flying]}.` : ""}`;
+    const row = (w, name, when) => `<div class="fwin"><span class="arrow" title="Arrow shows where the wind is blowing to." style="background:${COLORS[w.flying] || "#e6e6e6"};color:${w.flying === "Good" ? "#fff" : "#191919"}">` +
+      (w.wind_to != null ? `<svg width="19" height="19" viewBox="0 0 22 22" aria-hidden="true" style="transform:rotate(${w.wind_to}deg)"><path d="M11 2 L17 12 H13 V20 H9 V12 H5 Z" fill="currentColor"/></svg>` : "") +
+      `</span><span>${name}: ${w.flying || "–"}<span class="sub2">${w.wind_to != null ? `${compass((w.wind_to + 180) % 360)} ${Math.round(w.wind_speed * 3.6)} km/h · ` : ""}${when}</span></span></div>`;
+    $("flybadge").innerHTML = row(A.fly_night || {}, "Night before", `${wkd(addDays(A.date, -1))} 6 pm–${wkd(A.date)} 6 am`) +
+      row(A.fly_day || {}, "Morning", `${wkd(A.date)} sunrise–10 am`) + eveningLine(A) + `<span class="sub2 fnote">Wind 750 m up, shaded-area average</span>`;
+    $("flybadge").title = `Flying conditions for ${wkdLong(A.date)}. ` + [...new Set([(A.fly_night || {}).flying, (A.fly_day || {}).flying])].filter(Boolean).map((x) => `${x}: ${FLY_DESC[x]}.`).join(" ");
   }
   document.querySelectorAll("#flystrip span").forEach((b, k) => b.style.outline = k === i ? "1px solid #191919" : "");
   document.querySelectorAll("#strip button").forEach((b, k) => b.classList.toggle("sel", k === i));
   if (pushPath) { const c = COLORS[d.level] || COLORS.Low; pushPath.setAttribute("fill", c); pushPath.setAttribute("stroke", c); }
-  $("pushlabel").textContent = L ? `Forecast area: Front ${d.setup}/10 (late season), radar push chance ${pct(d.chance)}, flying ${A.flying || "–"}`
-    : `Forecast area: push ${d.level} ${pct(d.chance)}, flying ${A.flying || "–"}`;
+  $("pushlabel").textContent = L ? `Forecast area: Front ${d.setup}/10 (late season), radar push chance ${pct(d.chance)}; flying: ${flyBoth(A)}`
+    : `Forecast area: push ${d.level} ${pct(d.chance)}; flying: ${flyBoth(A)}`;
   renderPins();
   declutter();                                                   // badges change size per day
 }
@@ -3344,15 +3352,16 @@ function tileInner(d) {
     `<span class="tring ${scoreCls(d.hunt_score)}" title="Hunt score ${d.hunt_score ?? "–"}/10. ${late(d) ? LATE_NOTE_TIP : SCORE_TIP}">${d.hunt_score ?? "–"}</span>` +
     `<span class="tmeta">${tileWind(d)}${tileWx(d)}</span>` +
     (d.front_arrival ? `<span class="stn farr" title="${esc(arrivalWhy(d) + " " + ARRIVAL_NOTE)}">Front arrival</span>` : "") +
+    (d.s_release ? `<span class="stn farr" title="${esc(relName(d) + ". " + relWhy(d) + " " + REL_NOTE)}">${compass(d.s_release.held_from)} wind release</span>` : "") +
     (d.chance != null && d.chance >= 0.01 ? `<span class="stn" title="Radar push chance">${pct(d.chance)}</span>` : "");
 }
 function renderStrip() {
   const days = DATA.days.map((d, k) => effDay(d, k));
   $("pickhead").textContent = `Pick a day · Hunt score at ${spotLabel()}`;
   $("strip").innerHTML = days.map((d, k) => late(d)
-    ? `<button type="button" class="late ${setupCls(d.setup)} ${goldCls(d.hunt_score, d.setup)} ${isFar(d) ? "far" : ""}" title="${isFar(d) ? FAR_TIP + " " : ""}${isGold10(d.hunt_score, d.setup) ? GOLD_TIP + " " : ""}${esc(nice(d.date))}: ${esc(stripExtra(d))} Front ${d.setup}/10 (late season). Radar push chance: ${pct(d.chance)}. ${esc(RADAR_TIP)} Flying ${d.flying || "–"}${d.cold_front ? ". Cold front flag" : ""}" data-k="${k}">` + tileInner(d) +
+    ? `<button type="button" class="late ${setupCls(d.setup)} ${goldCls(d.hunt_score, d.setup)} ${isFar(d) ? "far" : ""}" title="${isFar(d) ? FAR_TIP + " " : ""}${isGold10(d.hunt_score, d.setup) ? GOLD_TIP + " " : ""}${esc(nice(d.date))}: ${esc(stripExtra(d))} Front ${d.setup}/10 (late season). Radar push chance: ${pct(d.chance)}. ${esc(RADAR_TIP)} Flying: ${flyBoth(d)}${d.cold_front ? ". Cold front flag" : ""}" data-k="${k}">` + tileInner(d) +
       `${d.cold_front ? `<span class="fmark">${FRONT_SVG(12)}</span>` : ""}${goldDuck(d.hunt_score, d.setup)}${heldTag(d)}</button>`
-    : `<button type="button" class="${d.level} ${goldCls(d.hunt_score, d.setup)} ${isFar(d) ? "far" : ""}" title="${isFar(d) ? FAR_TIP + " " : ""}${isGold10(d.hunt_score, d.setup) ? GOLD_TIP + " " : ""}${esc(nice(d.date))}: ${esc(stripExtra(d))} push ${d.level} ${pct(d.chance)}, flying ${d.flying || "–"}${d.cold_front ? ". Cold front flag" : ""}" data-k="${k}">${tileInner(d)}${d.cold_front ? `<span class="fmark">${FRONT_SVG(12)}</span>` : ""}${goldDuck(d.hunt_score, d.setup)}${heldTag(d)}</button>`).join("");
+    : `<button type="button" class="${d.level} ${goldCls(d.hunt_score, d.setup)} ${isFar(d) ? "far" : ""}" title="${isFar(d) ? FAR_TIP + " " : ""}${isGold10(d.hunt_score, d.setup) ? GOLD_TIP + " " : ""}${esc(nice(d.date))}: ${esc(stripExtra(d))} push ${d.level} ${pct(d.chance)}; flying: ${flyBoth(d)}${d.cold_front ? ". Cold front flag" : ""}" data-k="${k}">${tileInner(d)}${d.cold_front ? `<span class="fmark">${FRONT_SVG(12)}</span>` : ""}${goldDuck(d.hunt_score, d.setup)}${heldTag(d)}</button>`).join("");
   $("stripscroll").style.setProperty("--ndays", DATA.days.length);
   const fl = DATA.days.findIndex(late);
   $("latebar").innerHTML = fl < 0 ? "" : DATA.days.map((d, k) => `<span class="${late(d) ? "on" : ""}">${k === fl ? `<b title="${esc(LATE_TIP())}">Late season</b>` : ""}</span>`).join("");
@@ -3361,7 +3370,7 @@ function renderStrip() {
   $("farbar").innerHTML = ff < 0 ? "" : DATA.days.map((d, k) => `<span class="${isFar(d) ? "on far" : ""}">${k === ff ? `<b title="${FAR_TIP}">Less certain</b>` : ""}</span>`).join("");
   $("farbar").style.display = ff < 0 ? "none" : "";
   $("flystrip").innerHTML = days.map((d) =>
-    `<span class="${d.flying || ""} ${isFar(d) ? "far" : ""}" title="${esc(nice(d.date))}: flying ${d.flying || "–"} (worse of ${esc(flyNight(d.date))} and the morning, sunrise–10 am${d.spot_name ? `; morning at ${esc(d.spot_name)}` : ""})"></span>`).join("");
+    `<span class="${d.flying || ""} ${isFar(d) ? "far" : ""}" title="${esc(nice(d.date))}: flying: ${flyBoth(d)} (${esc(flyNight(d.date))}, then sunrise–10 am; colour shows the worse${d.spot_name ? `; morning at ${esc(d.spot_name)}` : ""})"></span>`).join("");
   document.querySelectorAll("#strip button").forEach((b, k) => b.classList.toggle("sel", k === curIdx));
   if (typeof wDayStrip === "function" && wInit) wDayStrip();
 }

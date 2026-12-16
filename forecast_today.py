@@ -111,6 +111,37 @@ def area_hourly():
     return hr
 
 
+# "Held by S wind, released" note (page only, never scored): a headwind evening (16:00-24:00, RELEASE_MS or more against SSE),
+# then an evening with a tailwind of RELEASE_MS or more and under POOR_PRECIP_MM of rain or snow. In the Dec 16, 2026 test on
+# 1996-2025 radar such evenings had about 1.3x the movement of similar tailwind evenings (90% range 1.1-1.5, all birds), but
+# scoring it did not pick out push events better than chance.
+RELEASE_MS = 3.0
+
+
+def wind_release(hr):
+    """Simcoe hunt days S after a release: evening S-2 a headwind, evening S-1 a tailwind. Indexed by S.
+    Also the evening of S itself (evening_*), shown on the page as an unscored look ahead to S + 1."""
+    h = hr.copy(); t = pd.to_datetime(h.time)
+    to = np.deg2rad((h.wind_direction_925hPa + 180) % 360)
+    h = pd.DataFrame({"ue": (h.wind_speed_925hPa * np.sin(to)).values, "vn": (h.wind_speed_925hPa * np.cos(to)).values,
+                      "pr": h.precipitation.values}, index=pd.DatetimeIndex(t))
+    h["day"] = (h.index - pd.Timedelta(hours=1)).normalize()              # midnight belongs to the evening before
+    hour = (h.index - pd.Timedelta(hours=1)).hour                          # 15 = the 16:00 stamp, 23 = midnight
+    h.loc[hour == 15, "pr"] = 0.0                                          # rain at 16:00 fell before the window
+    w = h[hour >= 15]
+    g = w.groupby("day"); e = g[["ue", "vn"]].mean(); e["pr"] = g.pr.sum(min_count=9)
+    e.loc[g.ue.count() < 9, ["ue", "vn"]] = np.nan
+    ax = np.deg2rad(157.5); tail = e.ue * np.sin(ax) + e.vn * np.cos(ax)
+    e["from"] = (np.rad2deg(np.arctan2(-e.ue, -e.vn)) + 360) % 360; e["kmh"] = np.hypot(e.ue, e.vn) * 3.6
+    p = e.shift(1, freq="D").reindex(e.index); ptail = tail.shift(1, freq="D").reindex(e.index)
+    out = pd.DataFrame({"s_release": (ptail <= -RELEASE_MS) & (tail >= RELEASE_MS) & (e.pr < POOR_PRECIP_MM),
+                        "s_release_held_from": p["from"], "s_release_held_kmh": p.kmh,
+                        "s_release_eve_from": e["from"], "s_release_eve_kmh": e.kmh})
+    out.index = pd.DatetimeIndex(out.index + pd.Timedelta(days=1), name="date")
+    own = pd.DataFrame({"evening_from": e["from"], "evening_kmh": e.kmh, "evening_tailwind": tail})
+    return out.join(own, how="outer")
+
+
 def area_night(hr=None):
     """Night (18:00 -> 06:00) over the shaded area, indexed by the night's start date."""
     return night_features(area_hourly() if hr is None else hr)
@@ -514,6 +545,13 @@ def run_forecast(start=None):
     except Exception as e:
         print(f"  Hunt-day flying conditions unavailable: {e}")
         out["simcoe_flying"] = ""
+    try:
+        rel = wind_release(hr).reindex(dates)
+        for c in rel.columns:
+            out[f"simcoe_{c}"] = (rel[c] == True).values if c == "s_release" else rel[c].values
+    except Exception as e:
+        print(f"  Held-by-wind note unavailable: {e}")
+        out["simcoe_s_release"] = False
     try:
         bm = barrie_morning().reindex(dates)
         for c in bm.columns:
