@@ -1386,6 +1386,9 @@ PAGE = r"""<!DOCTYPE html>
   .acctbody .msg { font-size:13px; color:#5d655f; margin:0; } .acctbody .msg.bad { color:#b3261e; } .acctbody .msg.good { color:#2f6b3a; }
   .acctbody .linkbtn { background:none; border:0; padding:0; color:#2F4A3A; text-decoration:underline; cursor:pointer; font:inherit; font-size:13px; }
   .acctbody .stat { background:#F7F5F0; border-radius:10px; padding:9px 12px; font-size:13px; }
+  .acctbody .consent { background:#F7F5F0; border-left:3px solid #E8A05A; border-radius:10px; padding:11px 13px; margin:0; font-size:14px; line-height:1.5; color:#24302a; }
+  .acctbody .datause { font-size:13px; color:#5d655f; margin:0; line-height:1.45; } .acctbody .datause b { color:#2F4A3A; }
+  details.lcard[hidden] { display:none; }
   .cloudnote { margin:10px 0 0; background:#EEF5FB; border-radius:12px; padding:10px 14px; font-size:13.5px; color:#1f3b52; display:flex; flex-direction:column; gap:8px; }
   .cloudnote p { margin:0; } .cloudnote .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
   .cloudnote.done { background:#E6F2E3; color:#2f6b3a; }
@@ -1458,6 +1461,7 @@ __SUPABASE__
       <li>The forecast has only been tested 2–4 days out; days further ahead are a rough guide.</li>
       <li>Your hunt logs will help improve it.</li>
     </ul></div></details>
+    <details class="card lcard" id="learnconsent" hidden><summary><span class="licon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg></span>How your data is used</summary><div class="lbody"><p id="learnconsenttext"></p></div></details>
   </div>
   </section>
 </div>
@@ -3568,6 +3572,9 @@ const SPOTS_KEY = "waterfowl_spots_v1";
 var SB = (typeof SB_CFG !== "undefined" && SB_CFG && window.supabase && window.supabase.createClient) ? SB_CFG : null;
 var SB_AUTH_KEY = "ff-auth";
 var CLOUD = { uid: null, email: "", client: null, busy: false, pulled: 0, err: "" };
+// Data-use agreement: shown once per account; nothing is saved to the account until it is agreed.
+const CONSENT_TEXT = "Your hunt and scout logs are saved to your account. To help improve the Flock Finder forecast, logs from all users may be pooled and used to test and train the model. Exact spots are never shared with other users, and pooled data only uses 10 km areas. Your logs are never shown to other users.";
+const CONSENT_VERSION = "2026-12-15";
 (function () {          // who is signed in, read straight from the saved session so the first render uses the right copy
   if (!SB) return;
   try { const s = JSON.parse(localStorage.getItem(SB_AUTH_KEY) || "null"); const u = s && (s.user || (s.currentSession && s.currentSession.user));
@@ -4473,6 +4480,25 @@ function cloudEnqueue(ops) {
   cloudSetQueue(q.concat(ops)); cloudFlushSoon();
 }
 let cloudTimer = null;
+function consentLocal() { try { return JSON.parse(localStorage.getItem(cKey("consent")) || "null"); } catch (e) { return null; } }
+function consentOk() { return !!consentLocal(); }
+// Agreed already (this browser, or on file in the account)? null = couldn't tell.
+async function consentCheck() {
+  if (consentOk()) return true;
+  if (!navigator.onLine || !CLOUD.client) return false;
+  const { data, error } = await CLOUD.client.from("consents").select("agreed_at").eq("kind", "data_use").maybeSingle();
+  if (error) return null;
+  if (data) { localStorage.setItem(cKey("consent"), JSON.stringify({ agreed_at: data.agreed_at, sent: true })); return true; }
+  return false;
+}
+// Sends an agreement made in this browser (also one made offline) before any entries.
+async function consentSend() {
+  const c = consentLocal(); if (!c || c.sent) return;
+  const { error } = await CLOUD.client.from("consents").insert({ kind: "data_use", version: CONSENT_VERSION, text: CONSENT_TEXT, agreed_at: c.agreed_at });
+  if (error && error.code !== "23505") throw error;   // 23505: already on file from another device
+  c.sent = true; localStorage.setItem(cKey("consent"), JSON.stringify(c));
+}
+function consentDate() { const c = consentLocal(); return c ? new Date(c.agreed_at).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : ""; }
 function cloudFlushSoon() { clearTimeout(cloudTimer); cloudTimer = setTimeout(cloudFlush, 400); }
 function cloudRow(t, d) {
   const row = { user_id: CLOUD.uid, local_id: String(d.id), data: d };
@@ -4482,11 +4508,13 @@ function cloudRow(t, d) {
 }
 // Sends the queue: upserts in batches per table (matched on user_id + local_id, so nothing is ever duplicated), then deletes.
 async function cloudFlush() {
-  if (!cloudOn() || !CLOUD.client || CLOUD.busy || !navigator.onLine) { renderCloudStatus(); return; }
-  const q = cloudQueue(); if (!q.length) { renderCloudStatus(); return; }
+  if (!cloudOn() || !CLOUD.client || CLOUD.busy || !navigator.onLine || !consentOk()) { renderCloudStatus(); return; }
+  if (!cloudQueue().length && (consentLocal() || {}).sent) { renderCloudStatus(); return; }
+  const q = cloudQueue();
   CLOUD.busy = true; renderCloudStatus();
   const uid = CLOUD.uid, sent = [];
   try {
+    await consentSend();
     for (const t of ["spots", "hunts", "scouts"]) {
       const ups = q.filter((o) => o.t === t && o.op === "up");
       for (let i = 0; i < ups.length; i += 200) {
@@ -4568,7 +4596,7 @@ function uploadDevice() {
 }
 const plural = (k, w) => `${k} ${w}${k === 1 ? "" : "s"}`;
 function maybeUploadPrompt() {
-  if (!cloudOn() || !CLOUD.pulled) return;
+  if (!cloudOn() || !CLOUD.pulled || !consentOk()) return;
   try { if (localStorage.getItem(cKey("upload_asked"))) return; } catch (e) { return; }
   const n = deviceNew();
   if (!n.log.length && !n.spots.length) { localStorage.setItem(cKey("upload_asked"), "nothing"); return; }
@@ -4581,6 +4609,7 @@ let acctView = "", acctMsg = { text: "", cls: "" };
 function cloudState() {
   if (!cloudOn()) return { cls: "", text: "" };
   const n = cloudQueue().length;
+  if (!consentOk()) return { cls: "wait", text: "Not saving to your account yet: agree to how your data is used first." };
   if (CLOUD.err && navigator.onLine) return { cls: "err", text: `Couldn't sync (${CLOUD.err}). ${n ? plural(n, "change") + " waiting; " : ""}will retry.` };
   if (!navigator.onLine) return { cls: "wait", text: n ? `Offline: ${plural(n, "change")} waiting to send.` : "Offline: showing your saved copy." };
   if (CLOUD.busy || n) return { cls: "wait", text: n ? `Sending ${plural(n, "change")}…` : "Syncing…" };
@@ -4597,6 +4626,8 @@ function renderAcctBtn() {
 }
 function renderCloudStatus() {
   renderAcctBtn(); renderCloudNote();
+  const lc = $("learnconsent");
+  if (lc) { lc.hidden = !(SB && cloudOn()); if (!lc.hidden) $("learnconsenttext").textContent = CONSENT_TEXT; }
   if ($("lgwhere")) $("lgwhere").textContent = cloudOn() ? "Saved to your account and this device." : "Saved in this browser.";
   const el = $("cloudstat"); if (!el) return;
   if (!SB) { el.textContent = ""; return; }
@@ -4629,7 +4660,7 @@ function renderCloudNote() {
 }
 function acctSay(text, cls) { acctMsg = { text, cls: cls || "" }; const m = $("acctmsg"); if (m) { m.textContent = text; m.className = "msg " + (cls || ""); } }
 function openAcct(view) { acctView = view || (cloudOn() ? "account" : "signin"); acctMsg = { text: "", cls: "" }; $("acctwrap").hidden = false; renderAcct(); const f = $("acctbox").querySelector("input,button.act"); if (f) f.focus(); }
-function closeAcct() { $("acctwrap").hidden = true; acctView = ""; }
+function closeAcct() { if (acctView === "consent" && cloudOn() && !consentOk()) return; $("acctwrap").hidden = true; acctView = ""; }
 function renderAcct() {
   const msg = `<p class="msg ${acctMsg.cls}" id="acctmsg" role="status">${esc(acctMsg.text)}</p>`;
   const close = `<button type="button" class="act ghost" data-acct="close">Close</button>`;
@@ -4652,6 +4683,10 @@ function renderAcct() {
       `<label>New password (8 or more characters)<input type="password" id="acct_pw" autocomplete="new-password" minlength="8" required></label>` +
       `<label>Repeat it<input type="password" id="acct_pw2" autocomplete="new-password" minlength="8" required></label>` +
       `<div class="row"><button class="act accent" type="submit">Save password</button>${close}</div>${msg}</div></form>`;
+  } else if (acctView === "consent") {
+    title = "How your data is used"; sub = "Please read before your log is saved to your account";
+    body = `<div class="acctbody"><p class="consent">${esc(CONSENT_TEXT)}</p>` +
+      `<div class="row"><button type="button" class="act accent" data-acct="agree">I agree</button></div>${msg}</div>`;
   } else if (acctView === "upload") {
     const n = deviceNew();
     title = "Upload this device's log"; sub = "One time, per browser";
@@ -4665,6 +4700,7 @@ function renderAcct() {
       `<div class="row"><button type="button" class="act" data-acct="sync">Sync now</button>` +
       (n.log.length || n.spots.length ? `<button type="button" class="act" data-acct="upload">Upload this device's entries (${n.log.length + n.spots.length})</button>` : "") + `</div>` +
       `<p class="msg">Your hunts, scouts and spots are saved to your account and on this device, so the log works with no signal; changes are sent when you're back online. Only you can see them.</p>` +
+      `<p class="datause"><b>How your data is used:</b> ${esc(CONSENT_TEXT)} ${consentOk() ? `<br>You agreed on ${esc(consentDate())}.` : `<br><button type="button" class="linkbtn" data-acct="consent">Read and agree</button>`}</p>` +
       `<div class="row"><button type="button" class="act ghost" data-acct="signout">Sign out</button>${close}</div>${q ? `<p class="msg bad">${plural(q, "change")} not sent yet.</p>` : ""}${msg}</div>`;
   }
   $("acctbox").innerHTML = shHead(ACCT_ICON, title, sub) + body;
@@ -4674,6 +4710,17 @@ async function acctAction(a) {
   if (a === "close") return closeAcct();
   if (a === "signin" || a === "forgot") { acctView = a; acctMsg = { text: "", cls: "" }; return renderAcct(); }
   if (a === "upload") { acctView = "upload"; acctMsg = { text: "", cls: "" }; return renderAcct(); }
+  if (a === "consent") { acctView = "consent"; acctMsg = { text: "", cls: "" }; return renderAcct(); }
+  if (a === "agree") {
+    if (!cloudOn()) return closeAcct();
+    localStorage.setItem(cKey("consent"), JSON.stringify({ agreed_at: new Date().toISOString(), sent: false }));
+    acctView = "account";
+    acctMsg = navigator.onLine ? { text: "Thanks. Your log now saves to your account.", cls: "good" }
+                               : { text: "Thanks. Your agreement and log will be sent to your account when you're back online.", cls: "good" };
+    renderAcct(); renderCloudStatus();
+    if (await cloudPull()) maybeUploadPrompt();
+    return;
+  }
   if (a === "notnow") { try { localStorage.setItem(cKey("upload_asked"), "later"); } catch (e) {} return closeAcct(); }
   if (a === "doupload") {
     const n = uploadDevice();
@@ -4711,7 +4758,7 @@ async function acctSubmit(kind) {
     const { error } = await c.auth.updateUser({ password: pw });
     if (error) return acctSay(error.message, "bad");
     acctView = "account"; acctMsg = { text: "Password saved. You're signed in.", cls: "good" }; renderAcct();
-    setTimeout(maybeUploadPrompt, 1500);
+    setTimeout(afterSignIn, 1500);
   }
 }
 async function onAuth(ev, session) {
@@ -4720,9 +4767,14 @@ async function onAuth(ev, session) {
   if (ev === "PASSWORD_RECOVERY" || (u && ACCT_HASH.type && /invite|recovery/.test(ACCT_HASH.type) && !ACCT_HASH.done)) { ACCT_HASH.done = true; CLOUD.uid = uid; openAcct("setpw"); }
   if (uid !== CLOUD.uid) { CLOUD.uid = uid; CLOUD.pulled = 0; CLOUD.err = ""; refreshAllViews(); }
   renderCloudStatus();
-  if (uid && (ev === "SIGNED_IN" || ev === "INITIAL_SESSION") && !CLOUD.pulled) {
-    if (await cloudPull()) { if (acctView !== "setpw") maybeUploadPrompt(); }
-  }
+  if (uid && (ev === "SIGNED_IN" || ev === "INITIAL_SESSION") && !CLOUD.pulled && acctView !== "setpw") await afterSignIn();
+}
+// After sign-in: the one-time data-use box first, then the account's log, then the one-time upload offer.
+async function afterSignIn() {
+  if (!cloudOn()) return;
+  if (!(await consentCheck())) { openAcct("consent"); renderCloudStatus(); return; }
+  if (acctView === "consent") closeAcct();
+  if (await cloudPull()) maybeUploadPrompt();
 }
 const ACCT_HASH = (() => {
   const h = location.hash || "", g = (k) => { const m = h.match(new RegExp("[#&]" + k + "=([^&]*)")); return m ? decodeURIComponent(m[1].replace(/\+/g, " ")) : ""; };
