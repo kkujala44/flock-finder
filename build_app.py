@@ -49,7 +49,7 @@ SPECIES_RULES = [
 ]
 # Every run appends its Simcoe outlook here; earlier rows are never rewritten.
 ARCHIVE_CSV = os.path.join(OUT_DIR, "forecast_archive.csv")
-ARCHIVE_COLS = ["run_at", "issued", "simcoe_date", "days_ahead", "chance", "level", "normal", "cold_front", "flying", "hunt_score"]
+ARCHIVE_COLS = ["run_at", "issued", "simcoe_date", "days_ahead", "chance", "level", "normal", "cold_front", "flying", "hunt_score", "front_arrival"]
 
 
 def append_archive(days, issued):
@@ -59,7 +59,8 @@ def append_archive(days, issued):
     new = pd.DataFrame([{"run_at": run_at, "issued": issued, "simcoe_date": d["date"], "days_ahead": d["days_ahead"],
                          "chance": d["chance"], "level": d["level"], "normal": d["normal"],
                          "cold_front": d["cold_front"], "flying": d["flying"] or "",
-                         "hunt_score": "" if d.get("hunt_score") is None else int(d["hunt_score"])} for d in days], columns=ARCHIVE_COLS)
+                         "hunt_score": "" if d.get("hunt_score") is None else int(d["hunt_score"]),
+                         "front_arrival": d["front_arrival"]} for d in days], columns=ARCHIVE_COLS)
     exists = os.path.exists(ARCHIVE_CSV) and os.path.getsize(ARCHIVE_CSV) > 0
     if exists:
         old = pd.read_csv(ARCHIVE_CSV, keep_default_na=False, dtype=str)
@@ -333,7 +334,7 @@ def build_data():
             "normal": num(drv.normal_chance), "regional_chance": num(r.probability), "regional_level": txt(r.level),
             "driver_date": f"{drv_date:%Y-%m-%d}", "model": drv.model, "front_drop": m["front_drop"],
             "pressure_change": num(drv.pressure_change, 1), "temp_change": num(drv.temp_change, 1),
-            "nw_next_day": num(drv.nw_next_day, 0), "days_since_front": num(drv.days_since_front, 0),
+            "nw_next_day": num(drv.nw_next_day, 0), "nw_wind_from": num(drv.get("nw_wind_from", np.nan), 0), "days_since_front": num(drv.days_since_front, 0),
             "flying": txt(r.get("simcoe_flying")),
             "fly_night": fly_part(r, "night"), "fly_day": fly_part(r, "day"), "fly_worse_of": txt(r.get("simcoe_fly_worse_of")),
             **{k: v for k, v in fly_part(r, txt(r.get("simcoe_fly_worse_of")) or "night").items() if k != "flying"},
@@ -351,6 +352,7 @@ def build_data():
             "birds_shift": num(r.get("simcoe_birds_shift_days", np.nan), 1),
             "outlook": num(r.get("simcoe_push_outlook", np.nan), 0),
             "hunt_score": num(r.get("simcoe_hunt_score", np.nan), 0), "hunt_score_why": txt(r.get("simcoe_hunt_score_why")),
+            "front_arrival": str(r.get("simcoe_front_arrival", False)) == "True",
             "waterfowl_hint": str(r.get("simcoe_fast_hint", False)) == "True",
             "cold_front": str(r.get("simcoe_front_flag", False)) == "True",
             "effects": driver_effects(m, drv)[0], "effect_z": driver_effects(m, drv)[1],
@@ -390,7 +392,7 @@ def build_data():
         "days": days, "recent": recent, "season": season, "count_guide": COUNT_GUIDE, "shoot_minutes": SHOOT_MINUTES, "far_days": FAR_DAYS, "species_rules": SPECIES_RULES, "score_rules": {
             "fly_points": FT.FLY_POINTS, "poor_penalty": FT.FLY_POOR_PENALTY, "gale_kmh": FT.GALE_KMH, "gale_cap": FT.GALE_CAP,
             "gale_from": list(FT.GALE_CAP_FROM), "held": FT.held_rule(),
-            "ceiling": FT.HUNT_CEILING_OVER_FRONT, "wind_kmh": list(FT.SCORE_WIND_KMH), "calm_kmh": FT.SCORE_CALM_KMH,
+            "ceiling": FT.HUNT_CEILING_OVER_FRONT, "wind_kmh": list(FT.SCORE_WIND_KMH), "bad_from": list(FT.SCORE_BAD_FROM), "bad_kmh": FT.SCORE_BAD_KMH, "low_front": FT.SCORE_LOW_FRONT,
             "wet_mm": FT.SCORE_WET_MM, "good_tail": FT.GOOD_TAILWIND, "poor_head": FT.POOR_HEADWIND, "dry_mm": FT.DRY_MM,
             "poor_mm": FT.POOR_PRECIP_MM, "late_note": FT.LATE_SCORE_NOTE, "morning_end_h": FT.MORNING_END_H}, "late_start": list(LATE_SEASON_START), "late_label": LATE_SEASON_LABEL, "shift": shift, "geo": load_geo(), "wind": wind_grid(),
         "levels": level_settings(cfg),
@@ -1234,6 +1236,8 @@ PAGE = r"""<!DOCTYPE html>
   .fheadline { font-size:19px !important; font-weight:700; line-height:1.3; margin:12px 0 6px !important; color:var(--ink); }
   .cfbadge { display:inline-flex; align-items:center; gap:8px; background:#1f4e79; color:#fff; font-weight:800; font-size:14px; border-radius:999px;
      padding:6px 14px 6px 8px; margin:4px 0 2px; cursor:help; box-shadow:0 2px 8px rgba(31,78,121,.25); }
+  .arrbadge { display:inline-block; border:1px dashed #1f4e79; color:#1f4e79; background:#fff; border-radius:999px; padding:5px 12px; font-size:13px; font-weight:700; }
+  .strip button .farr { font-size:9.5px; line-height:1.15; font-weight:700; color:#1f4e79; white-space:normal; }
   .cfbadge .cfi { background:#fff; color:#1f4e79; border-radius:50%; width:24px; height:24px; display:inline-flex; align-items:center; justify-content:center; }
   .fhero .huntwhy { margin:8px 0 4px; } .fhero .expect { margin:6px 0; }
   .fmeta { margin-top:10px; padding-top:10px; border-top:1px solid rgba(47,74,58,.1); color:var(--ink2); }
@@ -1803,8 +1807,8 @@ $("defs").textContent = `Flying conditions for a hunt day are rated twice, for t
   `Push chance: the chance a regional push starts. ${lvText("October", LV.combined)} ${lvText("November-December", LV.nov_dec)} ` +
   `Hunt score (rule of thumb, not yet tested against hunts): up to 6 points from the push chance (Low 0–2 up to the Watch line, ` +
   `Watch 3–5 up to the Likely cut-off, or 3–6 up to three times the Watch line when there is no Likely, Likely 6); flying for each of the night before and the hunt day ` +
-  `(Good +2, Fair +1, Poor −1, so −2 to +4); +1 for the cold front flag; +1 for a hunt-morning wind at Barrie from W, NW or N at 10–30 km/h; ` +
-  `−1 for 2 mm or more of rain or snow at Barrie from sunrise to 10 am, or a calm morning (under 5 km/h); rounded and kept within 0–10, and never more than Front strength + 2 (so a 10 needs Front 8+, and the full gold 10/10 needs Front 9+); if the hunt-morning wind about 750 m up (sunrise to 10 am) is over 50 km/h from S, SE, SW, E or W (head- or crosswind), the score is capped at 3/10 (gale: birds unlikely to fly well); N, NW and NE gales are tailwinds and aren't capped. Held-up birds: a day with Front 6+ but Poor flying (tagged held up) carries half its front points (front × 0.3) to the next day with Fair or Good flying, within 3 days. ` +
+  `(Good +2, Fair +1, Poor −1, so −2 to +4); +1 for the cold front flag; +1 for a hunt-morning ground wind from W, NW or N at 10–30 km/h when Front strength is above 3; ` +
+  `−1 for 2 mm or more of rain or snow at Barrie from sunrise to 10 am; −1 for a strong hunt-morning ground wind (30 km/h or more) from S, SE or E, while light or calm wind costs nothing; rounded and kept within 0–10, and never more than Front strength + 2 (so a 10 needs Front 8+, and the full gold 10/10 needs Front 9+); if the hunt-morning wind about 750 m up (sunrise to 10 am) is over 50 km/h from S, SE, SW, E or W (head- or crosswind), the score is capped at 3/10 (gale: birds unlikely to fly well); N, NW and NE gales are tailwinds and aren't capped. Held-up birds: a day with Front 6+ but Poor flying (tagged held up) carries half its front points (front × 0.3) to the next day with Fair or Good flying, within 3 days. ` +
   `From ${DATA.late_label || "Dec 8"} on (late season), the hunt score uses weather only, with no calendar or push chance: front/10 × 6, plus the same flying, cold front and morning-wind points; and Front strength becomes the headline number, coloured grey 0–3, amber 4–6, green 7–10, with the radar push chance shown smaller. ` +
   `Front strength: how much the weather looks like past push setups, ignoring the calendar — a weather-only model (pressure fall, ` +
   `cold drop, NW wind, days since the last front, cold front flag) fitted on all Oct–Dec radar pushes 1996–2025; 6/10 means more push-like than about 60% of fall days. ` +
@@ -2052,7 +2056,7 @@ function weekCell(d, past, logged) {
   const wind = w.simcoe_wind_kmh == null ? "–" : `${compass(w.simcoe_wind_from)} ${w.simcoe_wind_kmh}`;
   const tip = (late(d) ? `${nice(d.date)}: Front ${d.setup}/10 (late season), radar push chance ${pct(d.chance)}${d.cold_front ? ", cold front flag" : ""}. `
     : `${nice(d.date)}: push ${d.level} (${pct(d.chance)})${d.cold_front ? ", cold front flag" : ""}. `) +
-    `Simcoe (Barrie) high ${deg(w.simcoe_tmax)} low ${deg(w.simcoe_tmin)}, wind from ${wind} km/h; Sudbury high ${deg(w.sudbury_tmax)} low ${deg(w.sudbury_tmin)}` +
+    `Simcoe (Barrie) high ${deg(w.simcoe_tmax)} low ${deg(w.simcoe_tmin)}, wind from ${wind} km/h (${DAY_WIND_LAB}); Sudbury high ${deg(w.sudbury_tmax)} low ${deg(w.sudbury_tmin)}` +
     (logged.has(d.date) ? ". Hunt logged" : "");
   return `<li class="${past ? "past" : ""} ${goldCls(d.hunt_score, d.setup)}" title="${esc((isGold10(d.hunt_score, d.setup) ? GOLD_TIP + " " : "") + tip + ". " + stripExtra(d))}"><span class="wd">${esc(lab)}</span>` + goldDuck(d.hunt_score, d.setup) +
     (late(d) ? `<span class="dot snum ${setupCls(d.setup)}">${d.setup}</span>` : `<span class="dot ${esc(d.level)}"></span>`) + (d.cold_front ? `<span class="fr">${FRONT_SVG(14)}</span>` : "") +
@@ -2170,7 +2174,7 @@ function renderGlance(fade) {
     wind = { from: sum.from, val: `from ${compass(sum.from)}, ${sum.kmh} km/h`, sub: `${sum.gust ? `gusts ${sum.gust} km/h · ` : ""}sunrise–10 am${state ? " · " + state : ""}` };
     temp = { val: `${degTxt(sum.temp)}C`, sub: `sunrise–10 am · high ${degTxt(sum.hi)}, low ${degTxt(sum.lo)}` };
   } else if (isBarrie && wxd.simcoe_wind_kmh != null) {     // offline: the forecast's own Barrie values
-    wind = { from: wxd.simcoe_wind_from, val: `from ${compass(wxd.simcoe_wind_from)}, ${wxd.simcoe_wind_kmh} km/h`, sub: `day's forecast${state ? " · live " + state : ""}` };
+    wind = { from: wxd.simcoe_wind_from, val: `from ${compass(wxd.simcoe_wind_from)}, ${wxd.simcoe_wind_kmh} km/h`, sub: `${DAY_WIND_LAB}${state ? " · live " + state : ""}` };
     temp = { val: `${degTxt(wxd.simcoe_tmax)} / ${degTxt(wxd.simcoe_tmin)}`, sub: "high / low" };
   } else {
     wind = { from: null, val: "–", sub: state || "no forecast for this day" }; temp = { val: "–", sub: state || "" };
@@ -2275,7 +2279,7 @@ function renderNineDay() {
     const dt = new Date(d.date + "T12:00:00"), hs = d.hunt_score == null ? null : Math.round(d.hunt_score), k = days.indexOf(d), w = d.wx || {};
     const badge = hs != null ? `<span class="hscore ${scoreCls(hs)}">${hs}/10</span>` : `<span class="hscore">–</span>`;
     const tip = `${nice(d.date)}: Hunt score ${hs ?? "–"}/10` + (kind === "past" ? " (as forecast that day)" : "") +
-      (w.simcoe_wind_kmh != null ? `, wind from ${compass(w.simcoe_wind_from)} ${w.simcoe_wind_kmh} km/h` : "") + (kind !== "past" ? ". Tap for the forecast." : "");
+      (w.simcoe_wind_kmh != null ? `, wind from ${compass(w.simcoe_wind_from)} ${w.simcoe_wind_kmh} km/h (${DAY_WIND_LAB})` : "") + (kind !== "past" ? ". Tap for the forecast." : "");
     const inner = (kind === "today" ? `<span class="ntag">Today</span>` : "") +
       `<span class="ndw">${kind === "today" ? "Today" : dt.toLocaleDateString("en-US", { weekday: "short" })}</span>` +
       `<span class="ndd">${dt.toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span>` + badge +
@@ -2287,7 +2291,7 @@ function renderNineDay() {
   el.innerHTML = shHead(HI_CAL, "Past 4 days, today and next 4", "Hunt scores by day · tap today or a future day for its forecast") +
     `<div class="shbody"><div class="nine">${rec.map((d) => tile(d, "past")).join("")}${fut.map((d) => tile(d, d.days_ahead === 0 ? "today" : "next")).join("")}</div>` +
     `<p class="ninekey"><span>${GUN} hunt logged</span><span class="nlogk" style="color:#b8860b">${GUN} limit hunt</span><span style="color:#2f5f7a">${BINOC} scout logged</span>` +
-    `<span>${tinyArrow(315)} wind arrow shows where the wind blows to (km/h)</span><span>Past days show the score as forecast that day.</span></p></div>`;
+    `<span>${tinyArrow(315)} wind (km/h): ${DAY_WIND_LAB}; arrow shows where it blows to</span><span>Past days show the score as forecast that day.</span></p></div>`;
   el.querySelector(".nine").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-k]"); if (!b) return;
     showTab("forecast"); const t = document.querySelector(`#strip button[data-k="${b.dataset.k}"]`); if (t) t.click();
@@ -2458,6 +2462,7 @@ function wAt(lon, lat) {                       // {u, v} in km/h at the current 
   return { u: ua + ((ub ?? ua) - ua) * ft, v: va + ((vb ?? va) - va) * ft };
 }
 const wFromTxt = (w) => { const k = Math.hypot(w.u, w.v); return `from ${compass((Math.atan2(-w.u, -w.v) * 180 / Math.PI + 360) % 360)}, ${Math.round(k)} km/h`; };
+function wHead() { $("wtime").textContent = `${wLev === "a" ? "750 m" : "Ground"}, ${wTimeLabel(true)}`; }
 function wTimeLabel(long) {
   const d = new Date(DATA.days[wDay].date + "T18:00:00"); d.setDate(d.getDate() - 1); d.setMinutes(d.getMinutes() + Math.round(wMin));
   const t = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(" AM", " am").replace(" PM", " pm");
@@ -2471,7 +2476,7 @@ function wSunMin() {                           // sunrise at Barrie, minutes aft
   return 6 * 60 + loc.getHours() * 60 + loc.getMinutes();
 }
 function wUpdateLabels() {
-  $("wtime").textContent = wTimeLabel(true);
+  wHead();
   $("whour").value = Math.round(wMin / 15) * 15;
   wPinArrows(); wVerdict(); wCompass(); wSky();
   if (wPop) wShowPop();
@@ -2755,7 +2760,7 @@ function initWind() {
   wDuckChip();
   wSetPlay(false);
   const lev = (l) => { wLev = l; ["a", "g"].forEach((x) => { $("wlev-" + x).classList.toggle("on", x === l); $("wlev-" + x).setAttribute("aria-pressed", x === l); });
-    const c = $("wcanvas"); c.getContext("2d").clearRect(0, 0, c.width, c.height); if (wPop) wShowPop(); if (wTap) wShowTap(); if (wSpeedsOn) wSpeeds(); };
+    const c = $("wcanvas"); c.getContext("2d").clearRect(0, 0, c.width, c.height); if (wPop) wShowPop(); if (wTap) wShowTap(); if (wSpeedsOn) wSpeeds(); wHead(); };
   $("wlev-a").addEventListener("click", () => lev("a")); $("wlev-g").addEventListener("click", () => lev("g"));
   $("whour").addEventListener("input", () => { wMin = +$("whour").value; wUpdateLabels(); });
   $("wplay").addEventListener("click", () => wSetPlay(!wPlay));
@@ -2811,6 +2816,7 @@ const wkd = (s) => new Date(s + "T12:00:00").toLocaleDateString(undefined, { wee
 const wkdLong = (s) => new Date(s + "T12:00:00").toLocaleDateString(undefined, { weekday: "long" });
 const MON0 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const md = (s) => { const [, m, d] = s.split("-"); return `${wkd(s)} ${MON0[+m - 1]} ${+d}`; };
+const DAY_WIND_LAB = "Barrie, day average, ground";      // label for wx.simcoe_wind_*, so it is not taken for the Wind tab's hourly wind
 const windFrom = (to, ms) => `from ${compass((to + 180) % 360)}, ${Math.round(ms * 3.6)} km/h`;
 const signed = (v, dp) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(dp)}`;
 const avg2 = (a, b) => a == null ? b : b == null ? a : (a + b) / 2;
@@ -2878,7 +2884,7 @@ function huntShort(d) {
   if (d.cold_front) extra.push("a cold front behind it");
   if (/morning wind from \w+ \d+ km\/h \+1/.test(why)) extra.push("a good morning wind");
   if (/rain or snow, sunrise–10 am −1/.test(why)) extra.push("a wet morning");
-  if (/calm morning/.test(why)) extra.push("a calm morning");
+  if (/strong morning wind/.test(why)) extra.push("a strong wind from a bad direction");
   const cap = f != null && d.hunt_score >= Math.min(10, f + 2) && f + 2 < 10 ? ` Front ${f} limits the score to ${f + 2}.` : "";
   return parts.join(" ") + (extra.length ? `, plus ${extra.join(", ")}` : "") + "." + cap;
 }
@@ -2904,15 +2910,15 @@ const windArrow = (toDeg) => toDeg == null ? "" :
 const huntMorning = (d) => d.hunt_wind_kmh == null ? "–" :
   `wind from ${compass(d.hunt_wind_from)}, ${d.hunt_wind_kmh} km/h, ${(() => { const r = Math.round(d.hunt_temp); return (r < 0 ? "−" : "") + Math.abs(r); })()} °C` +
   (d.hunt_precip != null ? `, ${d.hunt_precip.toFixed(1)} mm rain or snow, sunrise–10 am` : "");
-// short phrases for the one-line summary
+// short phrases for the one-line summary (Sudbury phrases use Sudbury's own wind, never Simcoe's)
+const WIND_WORD = { N: "north", NE: "northeast", E: "east", SE: "southeast", S: "south", SW: "southwest", W: "west" };
 function drvPhrase(g, d, cls) {
   const drv = d.driver_date, p = d.pressure_change, t = d.temp_change, ez = d.effect_z || {};
   if (g === "pressure") return p == null ? "pressure" : p <= -1.5 ? `pressure falls at Sudbury ${md(addDays(drv, -3))} → ${md(addDays(drv, -1))}` : p < 1.5 ? `pressure holds steady at Sudbury to ${md(addDays(drv, -1))}` : `pressure rises at Sudbury to ${md(addDays(drv, -1))}`;
   if (g === "cold_drop") return t == null ? "temperatures" : t <= -3 ? `Sudbury turns ${Math.abs(t).toFixed(0)} °C colder by ${md(addDays(drv, 2))}` : t < 0 ? `only a small cold drop at Sudbury by ${md(addDays(drv, 2))}` : `Sudbury stays mild through ${md(addDays(drv, 2))}`;
   if (g === "nw") {
     if (d.nw_next_day >= 1) return `a northwest wind blows at Sudbury on ${md(addDays(drv, 1))}`;
-    const from = d.wind_to != null ? compass((d.wind_to + 180) % 360) : null;
-    return from && !["NW", "N", "W"].includes(from) ? `the wind at Sudbury stays ${({ S: "south", SW: "southwest", SE: "southeast", E: "east", NE: "northeast" })[from] || from} around ${md(addDays(drv, 1))}` : `no northwest wind at Sudbury on ${md(addDays(drv, 1))}`;
+    return d.nw_wind_from != null ? `the wind at Sudbury is ${WIND_WORD[compass(d.nw_wind_from)] || "not northwest"}, not northwest, on ${md(addDays(drv, 1))}` : `no northwest wind at Sudbury on ${md(addDays(drv, 1))}`;
   }
   if (g === "since_front") return d.days_since_front == null ? "front timing" : d.days_since_front >= 30 ? `no strong front since before ${md(addDays(drv, -30))}` : d.days_since_front <= 3 ? `a front just passed on ${md(addDays(drv, -d.days_since_front))}` : `no strong front since ${md(addDays(drv, -d.days_since_front))}`;
   // this group mixes inputs that pull different ways, so describe it by its overall effect, not by "more or less snow"
@@ -2942,10 +2948,14 @@ function drvRow(icon, label, sub, value, cls, extra, effv) {
   return `<li class="${extra || ""}"><span class="di">${icon}</span><span class="dl">${label}${sub ? `<span class="small">${sub}</span>` : ""}</span>` +
          `<span class="dv">${value}</span>${mark}</li>`;
 }
+// Front arrival: an unscored note to check against hunt logs (forecast_today.launch_evenings)
+const arrivalWhy = (d) => `A front passes Sudbury in the 24 hours before dusk on ${md(addDays(d.date, -1))}, the evening is colder and the wind aloft is a N or NW tailwind, so birds leaving then could reach Simcoe by this morning.`;
+const ARRIVAL_NOTE = "Not part of any score, and unproven: on 30 years of radar this rule did no better than luck. Log what you see.";
 function whyHtml(d) {
   const drv = d.driver_date, eff = d.effects || {}, n = d.north || {}, rows = [];
   if (d.cold_front) rows.push(drvRow(`<span class="frontin">${FRONT_SVG(18)}</span>`, "Cold front flag",
     `Sudbury: 5 °C or more colder ${md(drv)} → ${md(addDays(drv, 2))}, NW wind on ${md(addDays(drv, 1))}. Birds often move behind fronts like this. Not part of the push model.`, "On", "help", "flag"));
+  if (d.front_arrival) rows.push(drvRow(DRV_ICON.flying, "Front arrival", `${esc(arrivalWhy(d))} ${ARRIVAL_NOTE}`, "Possible", "neutral", "hint"));
   if (d.waterfowl_hint) rows.push(drvRow(`<span class="duckin">${DUCK_SVG(20)}</span>`, "Waterfowl hint", "Experimental, not yet reliable.", "On", "neutral", "hint"));
   const p = d.pressure_change, t = d.temp_change;
   rows.push(drvRow(DRV_ICON.pressure, "Pressure falling at Sudbury", `${md(addDays(drv, -3))} → ${md(addDays(drv, -1))}`,
@@ -2954,7 +2964,7 @@ function whyHtml(d) {
     t == null ? "–" : `${signed(t, 1)} °C${t > 0 ? ", warmer" : ""}`, effClass(eff.cold_drop), "", eff.cold_drop));
   rows.push(drvRow(DRV_ICON.nw, "NW wind behind the front (night of the push)",
     `NW wind at Sudbury on ${md(addDays(drv, 1))}, after the push night of ${md(drv)} → ${md(addDays(drv, 1))} on the US radars`,
-    d.nw_next_day == null ? "–" : d.nw_next_day >= 1 ? "Yes" : "No", effClass(eff.nw), "", eff.nw));
+    d.nw_next_day == null ? "–" : (d.nw_next_day >= 1 ? "Yes" : "No") + (d.nw_wind_from != null ? `, from ${compass(d.nw_wind_from)}` : ""), effClass(eff.nw), "", eff.nw));
   const dsf = d.days_since_front;
   rows.push(drvRow(DRV_ICON.since_front, "Last strong front",
     `Sudbury, ${d.front_drop} °C drop with a NW wind${dsf == null ? "" : dsf >= 30 ? "" : ` · ${dsf} day${dsf == 1 ? "" : "s"} before ${md(drv)}`}`,
@@ -2973,7 +2983,7 @@ function whyHtml(d) {
   rows.push(drvRow(DRV_ICON.flying, `Flying on ${wkdLong(d.date)} morning${d.spot_name ? ` at ${d.spot_name}` : ""}`,
     `${md(d.date)} sunrise${d.sunrise ? ` (${d.sunrise})` : ""} → 10 am, about 750 m up ${d.spot_name ? `at ${d.spot_name}` : "over the shaded area"}; not part of the push model`,
     windArrow(fd.wind_to) + esc(flyReason(fd, WIN_MORN)), flyCls(fd.flying), "vstack"));
-  rows.push(drvRow(DRV_ICON.hunt, `Hunt morning at ${d.spot_name || "Barrie"}, 6–10 am`, md(d.date), windArrow(d.hunt_wind_from == null ? null : (d.hunt_wind_from + 180) % 360) + esc(huntMorning(d)), "none", "vstack"));
+  rows.push(drvRow(DRV_ICON.hunt, `Hunt morning at ${d.spot_name || "Barrie"}, ground, 6–10 am`, md(d.date), windArrow(d.hunt_wind_from == null ? null : (d.hunt_wind_from + 180) % 360) + esc(huntMorning(d)), "none", "vstack"));
   return rows.join("");
 }
 
@@ -3045,7 +3055,7 @@ function show(i) {
     const yp = $("flypill"), fl = d.flying || A.flying;
     yp.textContent = `Flying ${fl || "–"}`; yp.className = "pill fly-" + (fl || "none");
     yp.title = `Flying conditions: the worse of the night before (${(A.fly_night || {}).flying || "–"}) and the hunt morning, sunrise to 10 am (${(d.fly_day || A.fly_day || {}).flying || "–"}), about 750 m up.`;
-    $("herofront").innerHTML = d.cold_front ? `<span class="cfbadge" title="Strong cold front up north: Sudbury 5 °C or more colder over 2 days with a NW wind. Birds often move behind fronts like this, especially late in the season. Not part of the push model; log what you see."><span class="cfi">${FRONT_SVG(16)}</span>Cold front flag</span>` : ""; }
+    $("herofront").innerHTML = (d.cold_front ? `<span class="cfbadge" title="Strong cold front up north: Sudbury 5 °C or more colder over 2 days with a NW wind. Birds often move behind fronts like this, especially late in the season. Not part of the push model; log what you see."><span class="cfi">${FRONT_SVG(16)}</span>Cold front flag</span>` : "") + (d.front_arrival ? ` <span class="arrbadge" title="${esc(arrivalWhy(d))} ${ARRIVAL_NOTE}">Front arrival possible (not scored)</span>` : ""); }
   $("level").style.display = L ? "none" : "";
   if (L) {
     $("chance").innerHTML = lateTag();
@@ -3326,13 +3336,14 @@ function tileWx(d) {
 function tileWind(d) {
   const from = d.hunt_wind_from != null ? d.hunt_wind_from : (d.wx || {}).simcoe_wind_from, kmh = d.hunt_wind_from != null ? d.hunt_wind_kmh : (d.wx || {}).simcoe_wind_kmh;
   if (from == null) return "";
-  return `<span title="Morning wind from ${compass(from)}${kmh != null ? `, ${Math.round(kmh)} km/h` : ""}. ${WIND_TIP}"><svg width="15" height="15" viewBox="0 0 22 22" style="transform:rotate(${Math.round((from + 180) % 360)}deg)"><path d="M11 2 L17 12 H13 V20 H9 V12 H5 Z" fill="currentColor"/></svg></span>`;
+  return `<span title="${d.hunt_wind_from != null ? `Hunt-morning wind at ${d.spot_name || "Barrie"}, ground,` : `Wind (${DAY_WIND_LAB})`} from ${compass(from)}${kmh != null ? `, ${Math.round(kmh)} km/h` : ""}. ${WIND_TIP}"><svg width="15" height="15" viewBox="0 0 22 22" style="transform:rotate(${Math.round((from + 180) % 360)}deg)"><path d="M11 2 L17 12 H13 V20 H9 V12 H5 Z" fill="currentColor"/></svg></span>`;
 }
 function tileInner(d) {
   const t = new Date(d.date + "T12:00:00");
   return `<span class="twk">${t.toLocaleDateString("en-US", { weekday: "short" })}</span><span class="tdt">${MON0[t.getMonth()]} ${t.getDate()}</span>` +
     `<span class="tring ${scoreCls(d.hunt_score)}" title="Hunt score ${d.hunt_score ?? "–"}/10. ${late(d) ? LATE_NOTE_TIP : SCORE_TIP}">${d.hunt_score ?? "–"}</span>` +
     `<span class="tmeta">${tileWind(d)}${tileWx(d)}</span>` +
+    (d.front_arrival ? `<span class="stn farr" title="${esc(arrivalWhy(d) + " " + ARRIVAL_NOTE)}">Front arrival</span>` : "") +
     (d.chance != null && d.chance >= 0.01 ? `<span class="stn" title="Radar push chance">${pct(d.chance)}</span>` : "");
 }
 function renderStrip() {
@@ -3388,10 +3399,10 @@ function scoreOne(x, date, carry, from) {
   if (x.front) { total += 1; why.push("cold front +1"); }
   if (nn(x.wk)) {
     const cp = nn(x.wf) ? c8(x.wf) : "";
-    if (["W", "NW", "N"].includes(cp) && x.wk >= SR.wind_kmh[0] && x.wk <= SR.wind_kmh[1]) { total += 1; why.push(`morning wind from ${cp} ${Math.round(x.wk)} km/h +1`); }
-    if (x.wk < SR.calm_kmh) { total -= 1; why.push(`calm morning (${Math.round(x.wk)} km/h) −1`); }
-    else if (nn(x.pr) && x.pr >= SR.wet_mm) { total -= 1; why.push(`${x.pr.toFixed(1)} mm rain or snow, sunrise–10 am −1`); }
-  } else if (nn(x.pr) && x.pr >= SR.wet_mm) { total -= 1; why.push(`${x.pr.toFixed(1)} mm rain or snow, sunrise–10 am −1`); }
+    if (["W", "NW", "N"].includes(cp) && x.wk >= SR.wind_kmh[0] && x.wk <= SR.wind_kmh[1] && !(nn(x.setup) && x.setup <= SR.low_front)) { total += 1; why.push(`morning wind from ${cp} ${Math.round(x.wk)} km/h +1`); }
+    if (SR.bad_from.includes(cp) && x.wk >= SR.bad_kmh) { total -= 1; why.push(`strong morning wind from ${cp} ${Math.round(x.wk)} km/h −1`); }
+  }
+  if (nn(x.pr) && x.pr >= SR.wet_mm) { total -= 1; why.push(`${x.pr.toFixed(1)} mm rain or snow, sunrise–10 am −1`); }
   let score = Math.min(10, Math.max(0, pyRound(total)));
   if (nn(x.setup)) { const c = Math.min(10, x.setup + SR.ceiling); score = Math.min(score, c); why.push(`Front ${x.setup} limits the score to ${c}`); }
   const dk = nn(x.dws) ? x.dws * 3.6 : null;

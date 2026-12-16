@@ -70,6 +70,32 @@ def _hourly(lat, lon, fields):
     return h.set_index("time")
 
 
+# "Front arrival" note (page only, never scored): launch rule from the Dec 16, 2026 timing test. In 1996-2025 it was no
+# better than luck at picking radar push events, so it is shown only to be checked against hunt logs.
+LAUNCH_COOL, LAUNCH_TAIL_MS = 2.0, 3.0      # C cooler at 18:00 than a day earlier; m/s of N/NW wind at 925 hPa, 18:00-21:00
+
+
+def launch_evenings():
+    """Evenings E when birds could leave the Sudbury area behind a front: in the 24 h before 18:00 the 6-hour mean ground
+    wind swings to N/NW (292.5-22.5 deg), it is LAUNCH_COOL or more colder than a day earlier, and the wind at 925 hPa from
+    18:00 to 21:00 is from N/NW at LAUNCH_TAIL_MS or more. They could reach Simcoe on the morning of E + 1."""
+    h = _hourly(*SURFACE_SITES["Sudbury"], "temperature_2m,wind_speed_10m,wind_direction_10m,wind_speed_925hPa,wind_direction_925hPa").asfreq("h")
+    uv = lambda ws, wd: (-ws * np.sin(np.deg2rad(wd)), -ws * np.cos(np.deg2rad(wd)))
+    north = lambda u, v: (lambda d: (d >= 292.5) | (d <= 22.5))((np.rad2deg(np.arctan2(-u, -v)) + 360) % 360)
+    u, v = uv(h.wind_speed_10m, h.wind_direction_10m)
+    bu, bv = u.rolling(6).mean().shift(1), v.rolling(6).mean().shift(1)        # the 6 hours before
+    au, av = u.rolling(6).mean().shift(-5), v.rolling(6).mean().shift(-5)      # this hour and the next 5
+    swing = (north(au, av) & ~north(bu, bv) & au.notna() & bu.notna()).astype(float)
+    dusk = h.index[h.index.hour == 18]
+    front = swing.rolling(24).max().reindex(dusk).values == 1
+    cool = h.temperature_2m.reindex(dusk).values - h.temperature_2m.reindex(dusk - pd.Timedelta(days=1)).values <= -LAUNCH_COOL
+    e = h[(h.index.hour >= 18) & (h.index.hour <= 21)]
+    u9, v9 = uv(e.wind_speed_925hPa, e.wind_direction_925hPa)
+    g = pd.DataFrame({"u": u9, "v": v9}).groupby(e.index.normalize()).mean()
+    tail = (north(g.u, g.v) & (np.hypot(g.u, g.v) >= LAUNCH_TAIL_MS)).reindex(dusk.normalize()).fillna(False).values.astype(bool)
+    return pd.Series(front & cool & tail, index=dusk.normalize())
+
+
 def area_hourly():
     """Hourly 925 hPa wind (vector mean) and rain or snow (mean) over the shaded area."""
     us, vs, pr = [], [], []
@@ -190,8 +216,9 @@ def barrie_morning():
 #      Watch line and the Likely cut-off; 3-6 up to 3x the Watch line when the period has no Likely), Likely 6
 # 0-2  flying: night before + hunt day, each Good 1, Fair 0.5, Poor 0
 # +1   cold front flag on
-# +1   hunt-morning wind at Barrie (6-10 am) from W, NW or N at 10-30 km/h
-# -1   2 mm or more of rain or snow at Barrie from sunrise to 10 am, or calm (under 5 km/h)
+# +1   hunt-morning ground wind (6-10 am) from W, NW or N at 10-30 km/h, only when Front strength is above 3
+# -1   2 mm or more of rain or snow at Barrie from sunrise to 10 am
+# -1   strong hunt-morning ground wind from a bad direction: S, SE or E at 30 km/h or more (light or calm wind never costs points)
 # Total rounded and clipped to 0-10.
 FLY_POINTS = {"Good": 2.0, "Fair": 1.0, "Poor": 0.0}   # per window (night before, hunt day)
 FLY_POOR_PENALTY = 1.0                                   # subtracted for each Poor window
@@ -250,7 +277,9 @@ def held_up_pass(dates, front, full_pr, gale, gale_txt, fly_night, fly_day, morn
                 pending.append(j)
     return held, why, carry, cfrom
 SCORE_WIND_KMH = (10, 30)
-SCORE_CALM_KMH, SCORE_WET_MM = 5, 2.0
+SCORE_WET_MM = 2.0
+SCORE_BAD_FROM, SCORE_BAD_KMH = ("S", "SE", "E"), 30     # local wind costs a point only when it is this strong, from these
+SCORE_LOW_FRONT = 3                                       # at this Front strength or lower, local wind can't add points
 
 
 def push_points(p, normal, level, lv):
@@ -313,13 +342,11 @@ def hunt_score(p, normal, level, lv, fly_night, fly_day, front, wind_from, wind_
         total += 1; why.append("cold front +1")
     if pd.notna(wind_kmh):
         cp = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][int(round((wind_from % 360) / 45)) % 8] if pd.notna(wind_from) else ""
-        if cp in ("W", "NW", "N") and SCORE_WIND_KMH[0] <= wind_kmh <= SCORE_WIND_KMH[1]:
+        if cp in ("W", "NW", "N") and SCORE_WIND_KMH[0] <= wind_kmh <= SCORE_WIND_KMH[1] and not (pd.notna(setup) and setup <= SCORE_LOW_FRONT):
             total += 1; why.append(f"morning wind from {cp} {wind_kmh:.0f} km/h +1")
-        if wind_kmh < SCORE_CALM_KMH:
-            total -= 1; why.append(f"calm morning ({wind_kmh:.0f} km/h) −1")
-        elif pd.notna(precip) and precip >= SCORE_WET_MM:
-            total -= 1; why.append(f"{precip:.1f} mm rain or snow, sunrise–10 am −1")
-    elif pd.notna(precip) and precip >= SCORE_WET_MM:
+        if cp in SCORE_BAD_FROM and wind_kmh >= SCORE_BAD_KMH:
+            total -= 1; why.append(f"strong morning wind from {cp} {wind_kmh:.0f} km/h −1")
+    if pd.notna(precip) and precip >= SCORE_WET_MM:
         total -= 1; why.append(f"{precip:.1f} mm rain or snow, sunrise–10 am −1")
     score = float(int(np.clip(np.floor(total + 0.5), 0, 10)))
     if pd.notna(setup):
@@ -438,6 +465,7 @@ def run_forecast(start=None):
                 pf = float(1 / (1 + np.exp(-(w[0] + z @ w[1:]))))
                 nf = fm["normal_by_day_of_season"][(d - pd.Timestamp(f"{d.year}-10-01")).days]
                 mov.update(fast_chance=pf, fast_normal=nf, fast_hint=bool(pf >= fm["hint_multiple"] * nf))
+        mov["nw_wind_from"] = daily["Sudbury"].wdir.get(d + pd.Timedelta(days=1), np.nan)   # page wording: the wind behind nw_next_day
         tc, nw = x.get("temp_change", np.nan), x.get("nw_next_day", np.nan)
         mov["front_flag"] = bool(pd.notna(tc) and pd.notna(nw) and tc <= -FRONT_FLAG_DROP and nw == 1)
         rows.append({**row, "model": key, "inputs": m["variant"], "probability": p, "normal_chance": normal,
@@ -495,6 +523,12 @@ def run_forecast(start=None):
         print(f"  Daily Simcoe/Sudbury weather unavailable: {e}")
     if "front_flag" in out:
         out["simcoe_front_flag"] = out.front_flag.shift(-shift).map(lambda v: bool(v) if pd.notna(v) else False)
+    try:
+        go = launch_evenings()
+        out["simcoe_front_arrival"] = [bool(go.get(d - pd.Timedelta(days=1), False)) for d in pd.to_datetime(out.date)]
+    except Exception as e:
+        print(f"  Front arrival note unavailable: {e}")
+        out["simcoe_front_arrival"] = False
     # Setup strength (page only; weather-only, ignores the calendar; output/setup_model.json from setup_strength.py)
     try:
         sm = json.load(open(SETUP_JSON))
