@@ -1935,3 +1935,10 @@ run_at,issued,simcoe_date,days_ahead,chance,level,normal,cold_front,flying,hunt_
 2026-12-24 16:18:17,2026-12-24,2026-12-28,4,0.0001,Low,0.0,False,Good,7,False,False
 2026-12-24 16:18:17,2026-12-24,2026-12-29,5,0.0,Low,0.0,False,Good,3,True,False
 2026-12-24 16:18:17,2026-12-24,2026-12-30,6,0.0001,Low,0.0,False,Good,4,False,False
+2026-12-24 21:32:40,2026-12-24,2026-12-24,0,0.0002,Low,0.0,False,Poor,1,False,False
+2026-12-24 21:32:40,2026-12-24,2026-12-25,1,0.0007,Low,0.0,False,Fair,3,False,False
+2026-12-24 21:32:40,2026-12-24,2026-12-26,2,0.0005,Low,0.0,True,Fair,3,False,False
+2026-12-24 21:32:40,2026-12-24,2026-12-27,3,0.0004,Low,0.0,True,Fair,8,False,False
+2026-12-24 21:32:40,2026-12-24,2026-12-28,4,0.0002,Low,0.0,False,Good,9,False,False
+2026-12-24 21:32:40,2026-12-24,2026-12-29,5,0.0001,Low,0.0,False,Good,6,False,False
+2026-12-24 21:32:40,2026-12-24,2026-12-30,6,0.0001,Low,0.0,False,Good,6,False,False
